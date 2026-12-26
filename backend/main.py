@@ -1,0 +1,32 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from backend.api.v1.health import router as health_router
+from backend.core.config import get_settings
+
+
+settings = get_settings()
+
+
+def create_app() -> FastAPI:
+
+    app = FastAPI(
+        title=settings.APP_NAME,
+        version=settings.APP_VERSION,
+        description="Agentic RAG Platform Backend",
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[],
+        allow_credentials=False,
+        allow_methods=["GET"],
+        allow_headers=["Content-Type"],
+    )
+
+    app.include_router(health_router)
+
+    return app
+
+
+app = create_app()
