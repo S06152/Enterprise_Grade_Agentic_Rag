@@ -20,3 +20,4 @@ psycopg[binary]>=3.2,<4.0
 
 # Redis - Future phase
 redis>=5.0,<7.0
+alembic>=1.14,<2.0
