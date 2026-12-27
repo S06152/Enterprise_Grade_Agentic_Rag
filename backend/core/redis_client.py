@@ -4,6 +4,7 @@ from backend.core.config import get_settings
 
 
 def get_redis_client() -> Redis:
+    """Create a Redis client using application configuration."""
 
     settings = get_settings()
 

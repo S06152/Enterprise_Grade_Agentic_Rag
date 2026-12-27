@@ -5,6 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
 
+    # Application configuration
     APP_NAME: str = "Agentic RAG Platform"
     APP_VERSION: str = "0.1.0"
 
@@ -12,15 +13,21 @@ class Settings(BaseSettings):
 
     API_V1_PREFIX: str = "/api/v1"
 
+    # Database configuration
     DATABASE_URL: str | None = None
+
+    # Redis configuration
     REDIS_URL: str | None = None
 
+    # JWT authentication configuration
     JWT_ISSUER: str | None = None
     JWT_AUDIENCE: str | None = None
     JWT_JWKS_URL: str | None = None
 
+    # Role configuration
     ADMIN_ROLE: str = "admin"
 
+    # Environment configuration
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

@@ -3,13 +3,13 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend.api.v1.health import router as health_router
 from backend.core.config import get_settings
-from backend.api.v1.test_jobs import router as test_jobs_router
 
 
 settings = get_settings()
 
 
 def create_app() -> FastAPI:
+    """Create and configure the FastAPI application."""
 
     app = FastAPI(
         title=settings.APP_NAME,
@@ -26,7 +26,7 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(health_router)
-    app.include_router(test_jobs_router)
+
     return app
 
 

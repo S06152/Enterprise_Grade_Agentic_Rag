@@ -11,7 +11,6 @@ def client():
 
 
 def test_health_endpoint(client):
-
     response = client.get("/health")
 
     assert response.status_code == 200
@@ -22,7 +21,6 @@ def test_health_endpoint(client):
 
 
 def test_application_name(client):
-
     response = client.get("/health")
 
     assert response.status_code == 200
@@ -34,7 +32,6 @@ def test_application_name(client):
 
 
 def test_application_version(client):
-
     response = client.get("/health")
 
     assert response.status_code == 200
@@ -43,7 +40,6 @@ def test_application_version(client):
 
 
 def test_readiness_endpoint(client):
-
     response = client.get("/ready")
 
     assert response.status_code == 200
@@ -52,28 +48,8 @@ def test_readiness_endpoint(client):
 
 
 def test_openapi_documentation(client):
-
     response = client.get("/openapi.json")
 
     assert response.status_code == 200
 
     assert "openapi" in response.json()
-
-
-def test_unauthenticated_test_api(client):
-
-    response = client.get(
-        "/api/v1/admin/tests/suites"
-    )
-
-    assert response.status_code == 401
-
-
-def test_unauthenticated_job_submission(client):
-
-    response = client.post(
-        "/api/v1/admin/tests/jobs",
-        json={"suite_id": "phase_01"},
-    )
-
-    assert response.status_code == 401

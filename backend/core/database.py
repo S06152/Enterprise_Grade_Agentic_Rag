@@ -1,5 +1,12 @@
+from collections.abc import Generator
+
 from sqlalchemy import create_engine
-from sqlalchemy.orm import DeclarativeBase, sessionmaker
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Session,
+    sessionmaker,
+)
 
 from backend.core.config import get_settings
 
@@ -8,10 +15,12 @@ settings = get_settings()
 
 
 class Base(DeclarativeBase):
+    """Base class for SQLAlchemy ORM models."""
     pass
 
 
-def create_database_engine():
+def create_database_engine() -> Engine:
+    """Create the PostgreSQL database engine."""
 
     if not settings.DATABASE_URL:
         raise RuntimeError(
@@ -35,7 +44,11 @@ def create_database_engine():
     )
 
 
-engine = create_database_engine() if settings.DATABASE_URL else None
+engine = (
+    create_database_engine()
+    if settings.DATABASE_URL
+    else None
+)
 
 
 SessionLocal = (
@@ -49,7 +62,8 @@ SessionLocal = (
 )
 
 
-def get_db():
+def get_db() -> Generator[Session, None, None]:
+    """Provide a database session for FastAPI dependencies."""
 
     if SessionLocal is None:
         raise RuntimeError(
