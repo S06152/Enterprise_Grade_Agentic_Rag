@@ -1,0 +1,60 @@
+from sqlalchemy import create_engine
+from sqlalchemy.orm import DeclarativeBase, sessionmaker
+
+from backend.core.config import get_settings
+
+
+settings = get_settings()
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+def create_database_engine():
+
+    if not settings.DATABASE_URL:
+        raise RuntimeError(
+            "DATABASE_URL is not configured."
+        )
+
+    database_url = settings.DATABASE_URL
+
+    if database_url.startswith("postgresql://"):
+        database_url = database_url.replace(
+            "postgresql://",
+            "postgresql+psycopg://",
+            1,
+        )
+
+    return create_engine(
+        database_url,
+        pool_pre_ping=True,
+        pool_size=5,
+        max_overflow=5,
+    )
+
+
+engine = create_database_engine() if settings.DATABASE_URL else None
+
+
+SessionLocal = (
+    sessionmaker(
+        bind=engine,
+        autoflush=False,
+        expire_on_commit=False,
+    )
+    if engine is not None
+    else None
+)
+
+
+def get_db():
+
+    if SessionLocal is None:
+        raise RuntimeError(
+            "Database connection is not configured."
+        )
+
+    with SessionLocal() as session:
+        yield session
