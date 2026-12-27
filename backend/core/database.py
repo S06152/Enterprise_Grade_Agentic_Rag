@@ -1,6 +1,6 @@
 from collections.abc import Generator
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import (
     DeclarativeBase,
@@ -41,6 +41,7 @@ def create_database_engine() -> Engine:
         pool_pre_ping=True,
         pool_size=5,
         max_overflow=5,
+        pool_timeout=10,
     )
 
 
@@ -63,7 +64,7 @@ SessionLocal = (
 
 
 def get_db() -> Generator[Session, None, None]:
-    """Provide a database session for FastAPI dependencies."""
+    """Provide a database session."""
 
     if SessionLocal is None:
         raise RuntimeError(
@@ -72,3 +73,19 @@ def get_db() -> Generator[Session, None, None]:
 
     with SessionLocal() as session:
         yield session
+
+
+def check_database_connection() -> bool:
+    """Verify PostgreSQL connectivity."""
+
+    if engine is None:
+        return False
+
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+
+        return True
+
+    except Exception:
+        return False
