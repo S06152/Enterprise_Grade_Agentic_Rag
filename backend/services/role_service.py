@@ -1,0 +1,36 @@
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from backend.core.rbac import RoleName
+
+from backend.models import (
+    Role,
+    User,
+    UserRole,
+)
+
+
+def assign_default_employee_role(
+    db: Session,
+    user: User,
+) -> None:
+
+    employee_role = db.scalar(
+        select(Role).where(
+            Role.name == RoleName.EMPLOYEE.value
+        )
+    )
+
+    if employee_role is None:
+        raise RuntimeError(
+            "Employee role has not been initialized."
+        )
+
+    db.flush()
+
+    assignment = UserRole(
+        user_id=user.id,
+        role_id=employee_role.id,
+    )
+
+    db.add(assignment)
