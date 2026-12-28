@@ -1,3 +1,4 @@
+import uuid
 from pwdlib import PasswordHash
 from datetime import datetime, timedelta, timezone
 
@@ -26,16 +27,22 @@ def verify_password(
     )
 
 def create_access_token(user_id: str) -> str:
+    """Generate a signed JWT with a unique token ID."""
+
     settings = get_settings()
 
     if not settings.JWT_SECRET_KEY:
-        raise RuntimeError("JWT configuration is missing.")
+        raise RuntimeError(
+            "JWT configuration is missing."
+        )
 
     now = datetime.now(timezone.utc)
 
     payload = {
-        "sub": user_id,
+        "sub": str(user_id),
+        "jti": str(uuid.uuid4()),
         "iat": now,
+        "nbf": now,
         "exp": now + timedelta(
             minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
         ),
@@ -45,24 +52,48 @@ def create_access_token(user_id: str) -> str:
     return jwt.encode(
         payload,
         settings.JWT_SECRET_KEY,
-        algorithm=settings.JWT_ALGORITHM,
+        algorithm="HS256",
     )
 
 
 def decode_access_token(token: str) -> dict:
+    """Validate and decode an access token."""
+
     settings = get_settings()
 
     if not settings.JWT_SECRET_KEY:
-        raise RuntimeError("JWT configuration is missing.")
+        raise RuntimeError(
+            "JWT configuration is missing."
+        )
 
     payload = jwt.decode(
         token,
         settings.JWT_SECRET_KEY,
-        algorithms=[settings.JWT_ALGORITHM],
-        options={"require": ["sub", "iat", "exp"]},
+        algorithms=["HS256"],
+        options={
+            "require": [
+                "sub",
+                "jti",
+                "iat",
+                "nbf",
+                "exp",
+            ],
+        },
     )
 
     if payload.get("type") != "access":
-        raise jwt.InvalidTokenError("Invalid token type.")
+        raise jwt.InvalidTokenError(
+            "Invalid token type."
+        )
+
+    if not isinstance(payload.get("sub"), str):
+        raise jwt.InvalidTokenError(
+            "Invalid token subject."
+        )
+
+    if not isinstance(payload.get("jti"), str):
+        raise jwt.InvalidTokenError(
+            "Invalid token identifier."
+        )
 
     return payload

@@ -266,6 +266,10 @@ except ValueError:
 # Authenticated Sidebar
 # ==================================================
 
+# ==================================================
+# Authenticated Sidebar
+# ==================================================
+
 with st.sidebar:
 
     st.write(
@@ -278,6 +282,52 @@ with st.sidebar:
 
     if st.button("Logout"):
 
+        token = st.session_state.get(
+            "access_token"
+        )
+
+        if token:
+
+            try:
+                with st.spinner("Logging out..."):
+
+                    response = requests.post(
+                        f"{backend_url}/api/v1/auth/logout",
+                        headers={
+                            "Authorization": f"Bearer {token}",
+                        },
+                        timeout=30,
+                    )
+
+                if response.status_code not in (200, 204):
+
+                    st.error(
+                        "Backend logout could not be confirmed. "
+                        f"HTTP {response.status_code}."
+                    )
+
+                    st.stop()
+
+            except requests.exceptions.Timeout:
+
+                st.error(
+                    "Logout request timed out. "
+                    "Please retry."
+                )
+
+                st.stop()
+
+            except requests.exceptions.RequestException:
+
+                st.error(
+                    "Unable to reach the logout service. "
+                    "Please retry."
+                )
+
+                st.stop()
+
+        # Clear the frontend session only after
+        # backend logout succeeds.
         st.session_state.pop(
             "access_token",
             None,

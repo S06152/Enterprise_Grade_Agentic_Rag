@@ -1,3 +1,6 @@
+from datetime import datetime, timezone
+from typing import Annotated
+
 from fastapi import (
     APIRouter,
     Depends,
@@ -5,11 +8,26 @@ from fastapi import (
     status,
 )
 
+from fastapi.security import (
+    HTTPAuthorizationCredentials,
+    HTTPBearer,
+)
+
 from sqlalchemy.orm import Session
 
 from backend.core.config import get_settings
 from backend.core.database import get_db
-from backend.core.security import create_access_token
+
+from backend.core.auth_dependencies import (
+    get_current_user,
+)
+
+from backend.core.security import (
+    create_access_token,
+    decode_access_token,
+)
+
+from backend.models import User
 
 from backend.schemas.user import (
     UserRegisterRequest,
@@ -23,14 +41,26 @@ from backend.services.user_service import (
     authenticate_user,
 )
 
-from backend.core.auth_dependencies import get_current_user
-from backend.services.document_access import get_user_role
-from backend.models import User
+from backend.services.document_access import (
+    get_user_role,
+)
+
+from backend.services.token_service import (
+    revoke_token,
+)
+
+
+# ==================================================
+# Authentication Router
+# ==================================================
 
 router = APIRouter(
     prefix="/api/v1/auth",
     tags=["Authentication"],
 )
+
+
+logout_bearer = HTTPBearer(auto_error=False)
 
 
 # ==================================================
@@ -82,7 +112,7 @@ def login(
     request: UserLoginRequest,
     db: Session = Depends(get_db),
 ) -> UserLoginResponse:
-    """Verify credentials and generate a JWT access token."""
+    """Authenticate user and issue JWT access token."""
 
     user = authenticate_user(
         db=db,
@@ -94,7 +124,9 @@ def login(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
-            headers={"WWW-Authenticate": "Bearer"},
+            headers={
+                "WWW-Authenticate": "Bearer",
+            },
         )
 
     access_token = create_access_token(
@@ -111,16 +143,23 @@ def login(
         ),
     )
 
+
 # ==================================================
 # Current Authenticated User
 # ==================================================
 
 @router.get("/me")
 def get_my_profile(
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    current_user: Annotated[
+        User,
+        Depends(get_current_user),
+    ],
+    db: Annotated[
+        Session,
+        Depends(get_db),
+    ],
 ):
-    """Return the authenticated user's profile."""
+    """Return authenticated user information."""
 
     role = get_user_role(
         db=db,
@@ -138,4 +177,58 @@ def get_my_profile(
         "email": current_user.email,
         "role": role,
         "is_active": current_user.is_active,
+    }
+
+
+# ==================================================
+# Secure Logout
+# ==================================================
+
+@router.post("/logout")
+def logout(
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None,
+        Depends(logout_bearer),
+    ],
+    current_user: Annotated[
+        User,
+        Depends(get_current_user),
+    ],
+    db: Annotated[
+        Session,
+        Depends(get_db),
+    ],
+):
+    """Revoke the authenticated user's access token."""
+
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required.",
+            headers={
+                "WWW-Authenticate": "Bearer",
+            },
+        )
+
+    # Decode token already validated by get_current_user.
+    payload = decode_access_token(
+        credentials.credentials
+    )
+
+    token_id = payload["jti"]
+
+    expires_at = datetime.fromtimestamp(
+        payload["exp"],
+        tz=timezone.utc,
+    )
+
+    revoke_token(
+        db=db,
+        jti=token_id,
+        user_id=current_user.id,
+        expires_at=expires_at,
+    )
+
+    return {
+        "message": "Logout successful."
     }

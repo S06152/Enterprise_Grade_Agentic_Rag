@@ -17,7 +17,12 @@ from sqlalchemy.orm import Session
 
 from backend.core.database import get_db
 from backend.core.security import decode_access_token
+
 from backend.models import User
+
+from backend.services.token_service import (
+    is_token_revoked,
+)
 
 
 # ==================================================
@@ -25,6 +30,23 @@ from backend.models import User
 # ==================================================
 
 bearer_scheme = HTTPBearer(auto_error=False)
+
+
+# ==================================================
+# Authentication Error
+# ==================================================
+
+def authentication_error(
+    detail: str = "Invalid or expired token.",
+) -> HTTPException:
+
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail=detail,
+        headers={
+            "WWW-Authenticate": "Bearer",
+        },
+    )
 
 
 # ==================================================
@@ -41,44 +63,58 @@ def get_current_user(
         Depends(get_db),
     ],
 ) -> User:
-    """Validate JWT and retrieve the authenticated user."""
+    """
+    Validate JWT, check revocation,
+    and retrieve the authenticated user.
+    """
 
+    # Step 1: Verify Bearer token exists
     if credentials is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required.",
-            headers={"WWW-Authenticate": "Bearer"},
+        raise authentication_error(
+            "Authentication required."
         )
 
+    # Step 2: Decode and validate JWT
     try:
         payload = decode_access_token(
             credentials.credentials
         )
 
         user_id = payload.get("sub")
+        token_id = payload.get("jti")
 
         if not isinstance(user_id, str) or not user_id:
             raise jwt.InvalidTokenError(
                 "Invalid token subject."
             )
 
+        if not isinstance(token_id, str) or not token_id:
+            raise jwt.InvalidTokenError(
+                "Invalid token identifier."
+            )
+
     except jwt.InvalidTokenError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired token.",
-            headers={"WWW-Authenticate": "Bearer"},
+        raise authentication_error()
+
+    # Step 3: Check token revocation
+    # Database failures must not be treated as valid tokens.
+    if is_token_revoked(
+        db=db,
+        jti=token_id,
+    ):
+        raise authentication_error(
+            "Token has been revoked."
         )
 
+    # Step 4: Retrieve user from PostgreSQL
     user = db.get(
         User,
         user_id,
     )
 
     if user is None or not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User is unavailable.",
-            headers={"WWW-Authenticate": "Bearer"},
+        raise authentication_error(
+            "User is unavailable."
         )
 
     return user
