@@ -270,3 +270,92 @@ st.success(
 st.info(
     "Phase 2.1: PostgreSQL Database Integration"
 )
+
+
+import os
+
+import requests
+import streamlit as st
+
+from frontend.auth_page import show_auth_page
+from frontend.main_page import show_main_page
+
+
+st.set_page_config(
+    page_title="Agentic RAG Platform",
+    page_icon="📚",
+    layout="wide",
+)
+
+
+backend_url = str(
+    st.secrets.get(
+        "BACKEND_URL",
+        os.getenv("BACKEND_URL", ""),
+    )
+).rstrip("/")
+
+
+token = st.session_state.get("access_token")
+
+
+if not token:
+
+    show_auth_page(backend_url)
+
+    st.stop()
+
+
+try:
+    response = requests.get(
+        f"{backend_url}/api/v1/auth/me",
+        headers={
+            "Authorization": f"Bearer {token}",
+        },
+        timeout=30,
+    )
+
+    if response.status_code != 200:
+
+        st.session_state.pop(
+            "access_token",
+            None,
+        )
+
+        st.rerun()
+
+    current_user = response.json()
+
+except requests.RequestException:
+
+    st.error(
+        "Unable to verify your session."
+    )
+
+    st.stop()
+
+
+with st.sidebar:
+
+    st.write(
+        f"Signed in: {current_user['email']}"
+    )
+
+    st.write(
+        f"Role: {current_user['role']}"
+    )
+
+    if st.button("Logout"):
+
+        st.session_state.pop(
+            "access_token",
+            None,
+        )
+
+        st.rerun()
+
+
+show_main_page(
+    backend_url=backend_url,
+    current_user=current_user,
+)
