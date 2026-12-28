@@ -1,33 +1,67 @@
 import uuid
-from pwdlib import PasswordHash
+
 from datetime import datetime, timedelta, timezone
 
 import jwt
 
+from pwdlib import PasswordHash
+
 from backend.core.config import get_settings
+
+
+# ==================================================
+# Password Hashing Configuration
+# ==================================================
 
 password_hash = PasswordHash.recommended()
 
 
+# ==================================================
+# Hash Password
+# ==================================================
+
 def hash_password(password: str) -> str:
-    """Hash a password using Argon2."""
+    """
+    Hash a password using Argon2.
+    """
 
     return password_hash.hash(password)
 
+
+# ==================================================
+# Verify Password
+# ==================================================
 
 def verify_password(
     plain_password: str,
     hashed_password: str,
 ) -> bool:
-    """Verify a password against its stored hash."""
+    """
+    Verify a password against its stored hash.
+    """
 
     return password_hash.verify(
         plain_password,
         hashed_password,
     )
 
+
+# ==================================================
+# Create JWT Access Token
+# ==================================================
+
 def create_access_token(user_id: str) -> str:
-    """Generate a signed JWT with a unique token ID."""
+    """
+    Generate a signed JWT access token.
+
+    Claims:
+        sub: User identifier
+        jti: Unique token identifier
+        iat: Issued-at timestamp
+        nbf: Not-before timestamp
+        exp: Expiration timestamp
+        type: Access-token type
+    """
 
     settings = get_settings()
 
@@ -38,14 +72,16 @@ def create_access_token(user_id: str) -> str:
 
     now = datetime.now(timezone.utc)
 
+    expires_at = now + timedelta(
+        minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
+    )
+
     payload = {
         "sub": str(user_id),
         "jti": str(uuid.uuid4()),
         "iat": now,
         "nbf": now,
-        "exp": now + timedelta(
-            minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
-        ),
+        "exp": expires_at,
         "type": "access",
     }
 
@@ -56,8 +92,24 @@ def create_access_token(user_id: str) -> str:
     )
 
 
+# ==================================================
+# Decode and Validate JWT Access Token
+# ==================================================
+
 def decode_access_token(token: str) -> dict:
-    """Validate and decode an access token."""
+    """
+    Decode and validate a JWT access token.
+
+    Validates:
+        - JWT signature
+        - HS256 signing algorithm
+        - Required claims
+        - Token expiration
+        - Not-before timestamp
+        - Access-token type
+        - User identifier
+        - Unique token identifier
+    """
 
     settings = get_settings()
 
@@ -81,17 +133,30 @@ def decode_access_token(token: str) -> dict:
         },
     )
 
+    # Validate access-token type
     if payload.get("type") != "access":
         raise jwt.InvalidTokenError(
             "Invalid token type."
         )
 
-    if not isinstance(payload.get("sub"), str):
+    # Validate user identifier
+    user_id = payload.get("sub")
+
+    if (
+        not isinstance(user_id, str)
+        or not user_id
+    ):
         raise jwt.InvalidTokenError(
             "Invalid token subject."
         )
 
-    if not isinstance(payload.get("jti"), str):
+    # Validate unique token identifier
+    token_id = payload.get("jti")
+
+    if (
+        not isinstance(token_id, str)
+        or not token_id
+    ):
         raise jwt.InvalidTokenError(
             "Invalid token identifier."
         )

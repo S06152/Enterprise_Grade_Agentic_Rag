@@ -266,10 +266,6 @@ except ValueError:
 # Authenticated Sidebar
 # ==================================================
 
-# ==================================================
-# Authenticated Sidebar
-# ==================================================
-
 with st.sidebar:
 
     st.write(
@@ -280,11 +276,13 @@ with st.sidebar:
         f"Role: {current_user.get('role', 'Unknown')}"
     )
 
+    # ==================================================
+    # Normal Logout
+    # ==================================================
+
     if st.button("Logout"):
 
-        token = st.session_state.get(
-            "access_token"
-        )
+        token = st.session_state.get("access_token")
 
         if token:
 
@@ -299,7 +297,11 @@ with st.sidebar:
                         timeout=30,
                     )
 
-                if response.status_code not in (200, 204):
+                if response.status_code not in (
+                    200,
+                    204,
+                    401,
+                ):
 
                     st.error(
                         "Backend logout could not be confirmed. "
@@ -311,8 +313,7 @@ with st.sidebar:
             except requests.exceptions.Timeout:
 
                 st.error(
-                    "Logout request timed out. "
-                    "Please retry."
+                    "Logout request timed out. Please retry."
                 )
 
                 st.stop()
@@ -326,14 +327,103 @@ with st.sidebar:
 
                 st.stop()
 
-        # Clear the frontend session only after
-        # backend logout succeeds.
         st.session_state.pop(
             "access_token",
             None,
         )
 
         st.rerun()
+
+    # ==================================================
+    # Temporary JWT Revocation Verification
+    # ==================================================
+
+    if st.button("Verify JWT Revocation"):
+
+        token = st.session_state.get("access_token")
+
+        if not token:
+            st.error("No active JWT found.")
+            st.stop()
+
+        headers = {
+            "Authorization": f"Bearer {token}",
+        }
+
+        try:
+            with st.spinner("Verifying JWT revocation..."):
+
+                # Test 1: Verify token before logout
+                before = requests.get(
+                    f"{backend_url}/api/v1/auth/me",
+                    headers=headers,
+                    timeout=90,
+                )
+
+                if before.status_code != 200:
+
+                    st.error(
+                        "Token validation failed before logout: "
+                        f"HTTP {before.status_code}"
+                    )
+
+                    st.stop()
+
+                # Test 2: Revoke the token
+                logout_response = requests.post(
+                    f"{backend_url}/api/v1/auth/logout",
+                    headers=headers,
+                    timeout=90,
+                )
+
+                if logout_response.status_code not in (
+                    200,
+                    204,
+                ):
+
+                    st.error(
+                        "Logout failed: HTTP "
+                        f"{logout_response.status_code}"
+                    )
+
+                    st.stop()
+
+                # Test 3: Reuse revoked token
+                after = requests.get(
+                    f"{backend_url}/api/v1/auth/me",
+                    headers=headers,
+                    timeout=90,
+                )
+
+                if (
+                    after.status_code == 401
+                    and after.json().get("detail")
+                    == "Token has been revoked."
+                ):
+
+                    st.success(
+                        "PASS: Revoked JWT rejected."
+                    )
+
+                else:
+
+                    st.error(
+                        "FAIL: Revoked JWT was not rejected "
+                        "as expected."
+                    )
+
+                # Clear local session after successful
+                # backend logout.
+                st.session_state.pop(
+                    "access_token",
+                    None,
+                )
+
+        except requests.exceptions.RequestException:
+
+            st.error(
+                "Unable to complete JWT revocation verification."
+            )
 
 
 # ==================================================

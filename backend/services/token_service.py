@@ -1,15 +1,23 @@
 from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import SQLAlchemyError
 
 from backend.models import RevokedToken
 
+
+# ==================================================
+# Check Whether Token Is Revoked
+# ==================================================
 
 def is_token_revoked(
     db: Session,
     jti: str,
 ) -> bool:
-    """Check whether a JWT access token has been revoked."""
+    """
+    Check whether a JWT access token
+    has already been revoked.
+    """
 
     revoked_token = db.get(
         RevokedToken,
@@ -19,6 +27,10 @@ def is_token_revoked(
     return revoked_token is not None
 
 
+# ==================================================
+# Revoke JWT Access Token
+# ==================================================
+
 def revoke_token(
     db: Session,
     *,
@@ -26,14 +38,21 @@ def revoke_token(
     user_id: str,
     expires_at: datetime,
 ) -> None:
-    """Persist JWT access-token revocation."""
+    """
+    Persist JWT access-token revocation.
 
+    A revoked token cannot be used again,
+    even if its expiration time has not passed.
+    """
+
+    # Step 1: Avoid duplicate revocation
     if is_token_revoked(
         db=db,
         jti=jti,
     ):
         return
 
+    # Step 2: Create revocation record
     revoked_token = RevokedToken(
         jti=jti,
         user_id=user_id,
@@ -41,6 +60,12 @@ def revoke_token(
         revoked_at=datetime.now(timezone.utc),
     )
 
-    db.add(revoked_token)
+    # Step 3: Persist in PostgreSQL
+    try:
+        db.add(revoked_token)
 
-    db.commit()
+        db.commit()
+
+    except SQLAlchemyError:
+        db.rollback()
+        raise

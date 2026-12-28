@@ -64,12 +64,15 @@ def get_current_user(
     ],
 ) -> User:
     """
-    Validate JWT, check revocation,
+    Validate JWT, check token revocation,
     and retrieve the authenticated user.
     """
 
-    # Step 1: Verify Bearer token exists
-    if credentials is None:
+    # Step 1: Verify Bearer token
+    if (
+        credentials is None
+        or credentials.scheme.lower() != "bearer"
+    ):
         raise authentication_error(
             "Authentication required."
         )
@@ -97,7 +100,6 @@ def get_current_user(
         raise authentication_error()
 
     # Step 3: Check token revocation
-    # Database failures must not be treated as valid tokens.
     if is_token_revoked(
         db=db,
         jti=token_id,
@@ -106,7 +108,7 @@ def get_current_user(
             "Token has been revoked."
         )
 
-    # Step 4: Retrieve user from PostgreSQL
+    # Step 4: Retrieve authenticated user
     user = db.get(
         User,
         user_id,
