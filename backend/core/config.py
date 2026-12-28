@@ -26,7 +26,7 @@ class Settings(BaseSettings):
 
     # Role configuration
     ADMIN_ROLE: str = "admin"
-
+    REGISTRATION_ENABLED: bool = False
     # Environment configuration
     model_config = SettingsConfigDict(
         env_file=".env",

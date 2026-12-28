@@ -21,3 +21,5 @@ psycopg[binary]>=3.2,<4.0
 # Redis - Future phase
 redis>=5.0,<7.0
 alembic>=1.14,<2.0
+pwdlib[argon2]>=0.2,<1.0
+email-validator>=2.2,<3.0
