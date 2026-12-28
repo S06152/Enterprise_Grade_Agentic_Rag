@@ -17,7 +17,7 @@ from backend.schemas.user import (
     UserRegisterRequest,
 )
 
-
+from backend.core.security import verify_password
 def register_user(
     db: Session,
     request: UserRegisterRequest,
@@ -94,3 +94,31 @@ def register_user(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Registration service is unavailable.",
         )
+    
+def authenticate_user(
+    db: Session,
+    email: str,
+    password: str,
+) -> User | None:
+
+    normalized_email = email.strip().lower()
+
+    user = db.scalar(
+        select(User).where(
+            User.email == normalized_email
+        )
+    )
+
+    if user is None:
+        return None
+
+    if not user.is_active:
+        return None
+
+    if not verify_password(
+        password,
+        user.hashed_password,
+    ):
+        return None
+
+    return user

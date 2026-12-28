@@ -77,7 +77,8 @@ def show_auth_page(backend_url: str):
                 else:
 
                     st.error(
-                        "Login could not be completed."
+                        f"Login failed. Backend returned HTTP "
+                        f"{response.status_code}."
                     )
 
             except requests.RequestException:
