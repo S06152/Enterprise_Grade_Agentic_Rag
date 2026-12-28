@@ -3,6 +3,9 @@ import os
 import requests
 import streamlit as st
 
+from auth_page import show_auth_page
+from main_page import show_main_page
+
 
 # ==================================================
 # Streamlit Page Configuration
@@ -10,7 +13,7 @@ import streamlit as st
 
 st.set_page_config(
     page_title="Agentic RAG Platform",
-    page_icon="🤖",
+    page_icon="📚",
     layout="wide",
 )
 
@@ -35,7 +38,7 @@ def get_backend_url() -> str:
 # ==================================================
 
 def check_backend_health() -> dict:
-    """Check connectivity with FastAPI."""
+    """Check FastAPI backend connectivity."""
 
     backend_url = get_backend_url()
 
@@ -177,172 +180,109 @@ def check_database_health() -> dict:
 
 
 # ==================================================
-# Application Header
+# Application Initialization
 # ==================================================
 
-st.title("Agentic RAG Platform")
+backend_url = get_backend_url()
 
-st.caption(
-    "Enterprise Agentic Retrieval-Augmented Generation"
-)
-
-st.divider()
-
-
-# ==================================================
-# System Health
-# ==================================================
-
-st.subheader("System Health")
-
-if st.button("Check Backend Connection"):
-
-    with st.spinner("Checking FastAPI backend..."):
-        result = check_backend_health()
-
-    if result.get("status") == "healthy":
-
-        st.success("FastAPI backend is connected.")
-
-        st.json(result)
-
-    elif result.get("status") == "not_configured":
-
-        st.warning(result["message"])
-
-    else:
-
-        st.error(
-            result.get(
-                "message",
-                "Unexpected backend response.",
-            )
-        )
-
-
-st.divider()
-
-
-# ==================================================
-# Database Health
-# ==================================================
-
-st.subheader("Database Health")
-
-if st.button("Check Database Connection"):
-
-    with st.spinner("Checking PostgreSQL connection..."):
-        result = check_database_health()
-
-    if result.get("connected") is True:
-
-        st.success("PostgreSQL database is connected.")
-
-        st.json(result)
-
-    elif result.get("status") == "not_configured":
-
-        st.warning(result["message"])
-
-    else:
-
-        st.error(
-            result.get(
-                "message",
-                "Database connection failed.",
-            )
-        )
-
-
-st.divider()
-
-
-# ==================================================
-# Project Implementation Status
-# ==================================================
-
-st.subheader("Project Implementation")
-
-st.success(
-    "Phase 1: Project Foundation and Cloud Deployment"
-)
-
-st.info(
-    "Phase 2.1: PostgreSQL Database Integration"
-)
-
-
-import os
-
-import requests
-import streamlit as st
-
-from frontend.auth_page import show_auth_page
-from frontend.main_page import show_main_page
-
-
-st.set_page_config(
-    page_title="Agentic RAG Platform",
-    page_icon="📚",
-    layout="wide",
-)
-
-
-backend_url = str(
-    st.secrets.get(
-        "BACKEND_URL",
-        os.getenv("BACKEND_URL", ""),
+if not backend_url:
+    st.error(
+        "BACKEND_URL is not configured in Streamlit Secrets."
     )
-).rstrip("/")
+    st.stop()
 
 
-token = st.session_state.get("access_token")
+# ==================================================
+# Authentication Check
+# ==================================================
 
+access_token = st.session_state.get("access_token")
 
-if not token:
+if not access_token:
 
     show_auth_page(backend_url)
 
     st.stop()
 
 
+# ==================================================
+# Validate Authenticated Session
+# ==================================================
+
 try:
     response = requests.get(
         f"{backend_url}/api/v1/auth/me",
         headers={
-            "Authorization": f"Bearer {token}",
+            "Authorization": f"Bearer {access_token}",
         },
-        timeout=30,
+        timeout=90,
     )
 
-    if response.status_code != 200:
+    if response.status_code == 401:
 
         st.session_state.pop(
             "access_token",
             None,
         )
 
-        st.rerun()
+        st.warning(
+            "Your session has expired. Please log in again."
+        )
+
+        if st.button("Return to Login"):
+            st.rerun()
+
+        st.stop()
+
+    if response.status_code != 200:
+
+        st.error(
+            f"Unable to verify session. "
+            f"Backend returned HTTP {response.status_code}."
+        )
+
+        st.stop()
 
     current_user = response.json()
 
-except requests.RequestException:
+except requests.exceptions.Timeout:
 
     st.error(
-        "Unable to verify your session."
+        "Session verification timed out. "
+        "Render may still be starting."
+    )
+
+    st.stop()
+
+except requests.exceptions.RequestException:
+
+    st.error(
+        "Unable to communicate with the authentication service."
+    )
+
+    st.stop()
+
+except ValueError:
+
+    st.error(
+        "Authentication service returned invalid JSON."
     )
 
     st.stop()
 
 
+# ==================================================
+# Authenticated Sidebar
+# ==================================================
+
 with st.sidebar:
 
     st.write(
-        f"Signed in: {current_user['email']}"
+        f"Signed in: {current_user.get('email', 'Unknown')}"
     )
 
     st.write(
-        f"Role: {current_user['role']}"
+        f"Role: {current_user.get('role', 'Unknown')}"
     )
 
     if st.button("Logout"):
@@ -355,7 +295,65 @@ with st.sidebar:
         st.rerun()
 
 
+# ==================================================
+# Main Application
+# ==================================================
+
 show_main_page(
     backend_url=backend_url,
     current_user=current_user,
 )
+
+
+# ==================================================
+# Application Health
+# ==================================================
+
+st.divider()
+
+with st.expander("System Health"):
+
+    if st.button("Check Backend Connection"):
+
+        with st.spinner("Checking FastAPI backend..."):
+            result = check_backend_health()
+
+        if result.get("status") == "healthy":
+
+            st.success(
+                "FastAPI backend is connected."
+            )
+
+            st.json(result)
+
+        else:
+
+            st.error(
+                result.get(
+                    "message",
+                    "Backend connection failed.",
+                )
+            )
+
+
+    if st.button("Check Database Connection"):
+
+        with st.spinner("Checking PostgreSQL connection..."):
+            result = check_database_health()
+
+        if result.get("connected") is True:
+
+            st.success(
+                "PostgreSQL database is connected."
+            )
+
+            st.json(result)
+
+        else:
+
+            st.error(
+                result.get(
+                    "message",
+                    "Database connection failed.",
+                )
+            )
