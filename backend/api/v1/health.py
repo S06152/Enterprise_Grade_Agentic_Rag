@@ -8,6 +8,8 @@ router = APIRouter(tags=["Health"])
 
 @router.get("/health")
 async def health_check():
+    """Check FastAPI application health."""
+
     settings = get_settings()
 
     return {
@@ -19,6 +21,8 @@ async def health_check():
 
 @router.get("/ready")
 async def readiness_check():
+    """Check basic application readiness."""
+
     return {
         "status": "ready",
     }

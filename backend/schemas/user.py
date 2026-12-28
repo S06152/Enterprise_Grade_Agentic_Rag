@@ -9,11 +9,13 @@ from pydantic import (
     field_validator,
 )
 
-class UserLoginResponse(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
-    expires_in: int
+
+# ==================================================
+# User Registration Request
+# ==================================================
+
 class UserRegisterRequest(BaseModel):
+    """Validate new user registration requests."""
 
     model_config = ConfigDict(
         extra="forbid",
@@ -30,6 +32,7 @@ class UserRegisterRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def validate_password(cls, value: str) -> str:
+        """Validate password complexity."""
 
         if not any(c.isupper() for c in value):
             raise ValueError(
@@ -54,7 +57,12 @@ class UserRegisterRequest(BaseModel):
         return value
 
 
+# ==================================================
+# User Registration Response
+# ==================================================
+
 class UserRegisterResponse(BaseModel):
+    """Response returned after successful registration."""
 
     id: UUID
 
@@ -67,3 +75,37 @@ class UserRegisterResponse(BaseModel):
     created_at: datetime
 
     message: str = "Registration successful."
+
+
+# ==================================================
+# User Login Request
+# ==================================================
+
+class UserLoginRequest(BaseModel):
+    """Validate existing user login requests."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+
+    email: EmailStr
+
+    password: str = Field(
+        min_length=1,
+        max_length=128,
+        repr=False,
+    )
+
+
+# ==================================================
+# User Login Response
+# ==================================================
+
+class UserLoginResponse(BaseModel):
+    """Return JWT authentication information."""
+
+    access_token: str
+
+    token_type: str = "bearer"
+
+    expires_in: int

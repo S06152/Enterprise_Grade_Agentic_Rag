@@ -4,7 +4,7 @@ from backend.models.permission import Permission
 from backend.models.user_role import UserRole
 from backend.models.role_permission import RolePermission
 from backend.models.document import Document
-
+from backend.models.password_reset import PasswordResetToken
 
 __all__ = [
     "User",
@@ -13,4 +13,5 @@ __all__ = [
     "UserRole",
     "RolePermission",
     "Document",
+    "PasswordResetToken"
 ]

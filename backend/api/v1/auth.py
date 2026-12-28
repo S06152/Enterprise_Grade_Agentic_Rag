@@ -9,27 +9,30 @@ from sqlalchemy.orm import Session
 
 from backend.core.config import get_settings
 from backend.core.database import get_db
+from backend.core.security import create_access_token
 
 from backend.schemas.user import (
     UserRegisterRequest,
     UserRegisterResponse,
+    UserLoginRequest,
+    UserLoginResponse,
 )
 
 from backend.services.user_service import (
     register_user,
+    authenticate_user,
 )
 
-from backend.core.security import create_access_token
-from backend.schemas.user import (
-    UserLoginRequest,
-    UserLoginResponse,
-)
-from backend.services.user_service import authenticate_user
+
 router = APIRouter(
     prefix="/api/v1/auth",
     tags=["Authentication"],
 )
 
+
+# ==================================================
+# User Registration
+# ==================================================
 
 @router.post(
     "/register",
@@ -39,13 +42,14 @@ router = APIRouter(
 def register(
     request: UserRegisterRequest,
     db: Session = Depends(get_db),
-):
+) -> UserRegisterResponse:
+    """Register a new user with the Employee role."""
 
     settings = get_settings()
 
     if not settings.REGISTRATION_ENABLED:
         raise HTTPException(
-            status_code=503,
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Registration is currently disabled.",
         )
 
@@ -62,6 +66,11 @@ def register(
         created_at=user.created_at,
     )
 
+
+# ==================================================
+# User Login
+# ==================================================
+
 @router.post(
     "/login",
     response_model=UserLoginResponse,
@@ -69,7 +78,8 @@ def register(
 def login(
     request: UserLoginRequest,
     db: Session = Depends(get_db),
-):
+) -> UserLoginResponse:
+    """Verify credentials and generate a JWT access token."""
 
     user = authenticate_user(
         db=db,
@@ -79,12 +89,13 @@ def login(
 
     if user is None:
         raise HTTPException(
-            status_code=401,
+            status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     access_token = create_access_token(
-        user_id=user.id
+        user_id=user.id,
     )
 
     settings = get_settings()

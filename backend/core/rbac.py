@@ -2,11 +2,15 @@ from enum import Enum
 
 
 class RoleName(str, Enum):
+    """Supported application roles."""
+
     ADMIN = "Admin"
     EMPLOYEE = "Employee"
 
 
 class DocumentPermission(str, Enum):
+    """Supported document permissions."""
+
     UPLOAD = "document.upload"
     VIEW = "document.view"
     UPDATE = "document.update"

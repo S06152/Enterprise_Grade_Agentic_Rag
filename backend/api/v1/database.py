@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, status
 
 from backend.core.database import check_database_connection
 
@@ -11,12 +11,13 @@ router = APIRouter(
 
 @router.get("/database/health")
 def database_health():
+    """Check PostgreSQL database connectivity."""
 
     connected = check_database_connection()
 
     if not connected:
         raise HTTPException(
-            status_code=503,
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Database is unavailable.",
         )
 

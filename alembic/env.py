@@ -10,13 +10,16 @@ from backend.core.database import (
 import backend.models  # noqa: F401
 
 
+# Alembic configuration
 config = context.config
 
 
+# Configure logging
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 
+# SQLAlchemy metadata
 target_metadata = Base.metadata
 
 

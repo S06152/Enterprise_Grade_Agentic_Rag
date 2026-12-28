@@ -23,7 +23,7 @@ st.set_page_config(
 # ==================================================
 
 def get_backend_url() -> str:
-    """Retrieve FastAPI backend URL."""
+    """Retrieve the FastAPI backend URL."""
 
     configured_url = st.secrets.get(
         "BACKEND_URL",
@@ -199,9 +199,7 @@ if not backend_url:
 access_token = st.session_state.get("access_token")
 
 if not access_token:
-
     show_auth_page(backend_url)
-
     st.stop()
 
 
@@ -225,19 +223,12 @@ try:
             None,
         )
 
-        st.warning(
-            "Your session has expired. Please log in again."
-        )
-
-        if st.button("Return to Login"):
-            st.rerun()
-
-        st.stop()
+        st.rerun()
 
     if response.status_code != 200:
 
         st.error(
-            f"Unable to verify session. "
+            "Unable to verify your session. "
             f"Backend returned HTTP {response.status_code}."
         )
 
@@ -296,7 +287,7 @@ with st.sidebar:
 
 
 # ==================================================
-# Main Application
+# Main Agentic RAG Application
 # ==================================================
 
 show_main_page(
@@ -326,6 +317,10 @@ with st.expander("System Health"):
 
             st.json(result)
 
+        elif result.get("status") == "not_configured":
+
+            st.warning(result["message"])
+
         else:
 
             st.error(
@@ -334,7 +329,6 @@ with st.expander("System Health"):
                     "Backend connection failed.",
                 )
             )
-
 
     if st.button("Check Database Connection"):
 
@@ -348,6 +342,10 @@ with st.expander("System Health"):
             )
 
             st.json(result)
+
+        elif result.get("status") == "not_configured":
+
+            st.warning(result["message"])
 
         else:
 

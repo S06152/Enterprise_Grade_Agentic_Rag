@@ -1,6 +1,13 @@
+from typing import Annotated
+
 import jwt
 
-from fastapi import Depends, HTTPException
+from fastapi import (
+    Depends,
+    HTTPException,
+    status,
+)
+
 from fastapi.security import (
     HTTPAuthorizationCredentials,
     HTTPBearer,
@@ -13,20 +20,34 @@ from backend.core.security import decode_access_token
 from backend.models import User
 
 
+# ==================================================
+# Bearer Authentication
+# ==================================================
+
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
+# ==================================================
+# Current Authenticated User
+# ==================================================
+
 def get_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(
-        bearer_scheme
-    ),
-    db: Session = Depends(get_db),
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None,
+        Depends(bearer_scheme),
+    ],
+    db: Annotated[
+        Session,
+        Depends(get_db),
+    ],
 ) -> User:
+    """Validate JWT and retrieve the authenticated user."""
 
     if credentials is None:
         raise HTTPException(
-            status_code=401,
+            status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required.",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     try:
@@ -34,18 +55,30 @@ def get_current_user(
             credentials.credentials
         )
 
+        user_id = payload.get("sub")
+
+        if not isinstance(user_id, str) or not user_id:
+            raise jwt.InvalidTokenError(
+                "Invalid token subject."
+            )
+
     except jwt.InvalidTokenError:
         raise HTTPException(
-            status_code=401,
+            status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token.",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
-    user = db.get(User, payload["sub"])
+    user = db.get(
+        User,
+        user_id,
+    )
 
     if user is None or not user.is_active:
         raise HTTPException(
-            status_code=401,
+            status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User is unavailable.",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     return user
