@@ -23,6 +23,9 @@ from backend.services.user_service import (
     authenticate_user,
 )
 
+from backend.core.auth_dependencies import get_current_user
+from backend.services.document_access import get_user_role
+from backend.models import User
 
 router = APIRouter(
     prefix="/api/v1/auth",
@@ -107,3 +110,32 @@ def login(
             settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
         ),
     )
+
+# ==================================================
+# Current Authenticated User
+# ==================================================
+
+@router.get("/me")
+def get_my_profile(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return the authenticated user's profile."""
+
+    role = get_user_role(
+        db=db,
+        user_id=current_user.id,
+    )
+
+    if role is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User role is not assigned.",
+        )
+
+    return {
+        "id": current_user.id,
+        "email": current_user.email,
+        "role": role,
+        "is_active": current_user.is_active,
+    }
