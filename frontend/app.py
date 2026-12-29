@@ -457,3 +457,108 @@ with st.expander("System Health"):
             st.error(
                 "Unable to reach the Admin API."
             )
+
+    # ==================================================
+    # Temporary Admin Role Management Verification
+    # ==================================================
+
+    if current_user.get("role") == "Admin":
+
+        st.subheader("Role Management Verification")
+
+        if st.button("Promote Test Employee to Admin"):
+
+            token = st.session_state.get("access_token")
+
+            if not token:
+                st.error("Authentication token is missing.")
+                st.stop()
+
+            headers = {
+                "Authorization": f"Bearer {token}",
+            }
+
+            try:
+                # Retrieve registered users
+                users_response = requests.get(
+                    f"{backend_url}/api/v1/admin/users",
+                    headers=headers,
+                    timeout=90,
+                )
+
+                if users_response.status_code != 200:
+                    st.error(
+                        "Unable to retrieve registered users. "
+                        f"HTTP {users_response.status_code}"
+                    )
+                    st.stop()
+
+                users = users_response.json()
+
+                # Find the designated test Employee
+                target_user = next(
+                    (
+                        user
+                        for user in users
+                        if user["email"].lower()
+                        == "sanjeevkumar06152@gmail.com"
+                    ),
+                    None,
+                )
+
+                if target_user is None:
+                    st.error("Test Employee account not found.")
+                    st.stop()
+
+                # Promote Employee to Admin
+                response = requests.patch(
+                    (
+                        f"{backend_url}/api/v1/admin/users/"
+                        f"{target_user['id']}/role"
+                    ),
+                    headers=headers,
+                    json={
+                        "role": "Admin",
+                    },
+                    timeout=90,
+                )
+
+                st.write(
+                    f"Role Update HTTP Status: "
+                    f"{response.status_code}"
+                )
+
+                if response.status_code == 200:
+
+                    result = response.json()
+
+                    if result.get("new_role") == "Admin":
+
+                        st.success(
+                            "PASS: Employee promoted to Admin."
+                        )
+
+                    else:
+
+                        st.error(
+                            "FAIL: Unexpected role-update response."
+                        )
+
+                else:
+
+                    st.error(
+                        f"Role promotion failed: "
+                        f"HTTP {response.status_code}"
+                    )
+
+            except requests.exceptions.RequestException:
+
+                st.error(
+                    "Unable to communicate with the Admin API."
+                )
+
+            except (ValueError, KeyError, TypeError):
+
+                st.error(
+                    "Admin API returned an unexpected response."
+                )
