@@ -5,7 +5,7 @@ import streamlit as st
 
 from auth_page import show_auth_page
 from main_page import show_main_page
-from rbac_page import show_authorized_documents,verify_employee_document_isolation
+from rbac_page import show_authorized_documents
 
 
 # ==================================================
@@ -352,17 +352,6 @@ show_authorized_documents(
     backend_url=backend_url,
     access_token=access_token,
 )
-
-# ==================================================
-# Temporary Employee Document Isolation Verification
-# ==================================================
-
-if current_user.get("role") == "Employee":
-
-    verify_employee_document_isolation(
-        backend_url=backend_url,
-        access_token=access_token,
-    )
 
 # ==================================================
 # Administration Interface
