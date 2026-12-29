@@ -25,7 +25,7 @@ PASSWORD_RULES = """
 # ==================================================
 
 def validate_password(password: str) -> list[str]:
-    """Validate the password policy."""
+    """Validate registration password requirements."""
 
     errors = []
 
@@ -61,6 +61,7 @@ def validate_password(password: str) -> list[str]:
 
     return errors
 
+
 # ==================================================
 # Password Strength
 # ==================================================
@@ -71,9 +72,7 @@ def get_password_strength(password: str) -> str:
     if not password:
         return ""
 
-    errors = validate_password(password)
-
-    if errors:
+    if validate_password(password):
         return "Weak"
 
     length = len(password)
@@ -88,7 +87,7 @@ def get_password_strength(password: str) -> str:
 
 
 def show_password_strength(password: str) -> None:
-    """Display password strength with a visual indicator."""
+    """Display password-strength feedback."""
 
     if not password:
         return
@@ -132,6 +131,7 @@ def show_password_strength(password: str) -> None:
 
     st.progress(config["progress"])
 
+
 # ==================================================
 # Login Page Styling
 # ==================================================
@@ -142,8 +142,6 @@ def apply_auth_styles() -> None:
     st.markdown(
         """
         <style>
-
-        /* Authentication page background */
 
         .stApp {
             background:
@@ -165,8 +163,6 @@ def apply_auth_styles() -> None:
                 );
         }
 
-        /* Hide Streamlit default decoration */
-
         [data-testid="stHeader"] {
             background: transparent;
         }
@@ -181,8 +177,6 @@ def apply_auth_styles() -> None:
             padding-bottom: 3rem;
         }
 
-        /* Authentication card */
-
         .st-key-auth_card {
             background: #ffffff;
             border-radius: 18px;
@@ -191,8 +185,6 @@ def apply_auth_styles() -> None:
                 0 14px 35px rgba(24, 85, 165, 0.17);
             border: 1px solid #e5efff;
         }
-
-        /* Logo and heading */
 
         .auth-logo {
             text-align: center;
@@ -234,15 +226,11 @@ def apply_auth_styles() -> None:
             padding: 0 12px;
         }
 
-        /* Form labels */
-
         .st-key-auth_card label {
             color: #172c52 !important;
             font-size: 17px !important;
             font-weight: 650 !important;
         }
-
-        /* Input fields */
 
         .st-key-auth_card
         [data-testid="stTextInput"] input {
@@ -257,10 +245,8 @@ def apply_auth_styles() -> None:
             color: #8995ad;
         }
 
-        /* Primary buttons */
-
         .st-key-auth_card
-        [data-testid="stFormSubmitButton"] button {
+        [data-testid="stButton"] button[kind="primary"] {
             width: 100%;
             min-height: 48px;
             background: #145bd1;
@@ -272,15 +258,13 @@ def apply_auth_styles() -> None:
         }
 
         .st-key-auth_card
-        [data-testid="stFormSubmitButton"] button:hover {
+        [data-testid="stButton"] button[kind="primary"]:hover {
             background: #084bb5;
             color: white;
         }
 
-        /* Navigation buttons */
-
         .st-key-auth_card
-        [data-testid="stButton"] button {
+        [data-testid="stButton"] button[kind="secondary"] {
             border: none;
             background: transparent;
             color: #1261d7;
@@ -288,15 +272,9 @@ def apply_auth_styles() -> None:
         }
 
         .st-key-auth_card
-        [data-testid="stButton"] button:hover {
+        [data-testid="stButton"] button[kind="secondary"]:hover {
             color: #0648a7;
             background: #eef5ff;
-        }
-
-        .auth-footer {
-            text-align: center;
-            color: #415170;
-            font-size: 14px;
         }
 
         @media (max-width: 640px) {
@@ -325,7 +303,7 @@ def apply_auth_styles() -> None:
 # ==================================================
 
 def show_login(backend_url: str) -> None:
-    """Display login with live password-strength feedback."""
+    """Display login with password-strength feedback."""
 
     email = st.text_input(
         "Email Address",
@@ -339,7 +317,7 @@ def show_login(backend_url: str) -> None:
         placeholder="Enter your password",
         key="login_password",
         help=(
-            "Password requirements: 8–20 characters, "
+            "Password requirements: 8-20 characters, "
             "including uppercase, lowercase, number, "
             "and special character."
         ),
@@ -348,7 +326,7 @@ def show_login(backend_url: str) -> None:
     show_password_strength(password)
 
     submitted = st.button(
-        "Log In  →",
+        "Log In →",
         key="login_submit",
         type="primary",
         use_container_width=True,
@@ -363,8 +341,9 @@ def show_login(backend_url: str) -> None:
 
     try:
         with st.spinner("Signing in..."):
+
             response = requests.post(
-                f"{backend_url}/api/v1/auth/login",
+                frl}/api/v1/auth/login",
                 json={
                     "email": email.strip(),
                     "password": password,
@@ -373,16 +352,29 @@ def show_login(backend_url: str) -> None:
             )
 
         if response.status_code == 200:
-            data = response.json()
+
+            try:
+                data = response.json()
+
+            except ValueError:
+                st.error(
+                    "Login API returned invalid JSON."
+                )
+                return
+
             access_token = data.get("access_token")
 
-            if not isinstance(access_token, str) or not access_token:
+            if (
+                not isinstance(access_token, str)
+                or not access_token
+            ):
                 st.error(
                     "Login API did not return an access token."
                 )
                 return
 
             st.session_state["access_token"] = access_token
+
             st.rerun()
 
         elif response.status_code == 401:
@@ -391,8 +383,13 @@ def show_login(backend_url: str) -> None:
         elif response.status_code == 422:
             st.error("Please enter valid login details.")
 
+        elif response.status_code == 404:
+            st.error("Login endpoint was not found.")
+
         elif response.status_code == 503:
-            st.error("Login service is temporarily unavailable.")
+            st.error(
+                "Login service is temporarily unavailable."
+            )
 
         else:
             st.error(
@@ -401,48 +398,62 @@ def show_login(backend_url: str) -> None:
 
     except requests.exceptions.Timeout:
         st.error(
-            "Login request timed out. Render may still be starting."
+            "Login request timed out. "
+            "Render may still be starting."
         )
 
     except requests.exceptions.RequestException:
         st.error(
             "Unable to communicate with the backend."
         )
-
-    except ValueError:
-        st.error("Login API returned invalid JSON.")
 
 
 # ==================================================
 # Registration
 # ==================================================
 
-def show_login(backend_url: str) -> None:
-    """Display login with live password-strength feedback."""
+def show_registration(backend_url: str) -> None:
+    """Display registration with password-strength feedback."""
+
+    st.markdown(PASSWORD_RULES)
 
     email = st.text_input(
         "Email Address",
         placeholder="Enter your email address",
-        key="login_email",
+        key="register_email",
     )
 
     password = st.text_input(
         "Password",
         type="password",
-        placeholder="Enter your password",
-        key="login_password",
+        placeholder="Create a password",
+        key="register_password",
         help=(
-            "Password requirements: 8–20 characters, "
-            "including uppercase, lowercase, number, "
-            "and special character."
+            "Use 8-20 characters with uppercase, "
+            "lowercase, number, and special character."
         ),
     )
 
     show_password_strength(password)
 
+    confirm_password = st.text_input(
+        "Confirm Password",
+        type="password",
+        placeholder="Confirm your password",
+        key="confirm_password",
+    )
+
+    if confirm_password:
+
+        if password == confirm_password:
+            st.success("Passwords match.")
+
+        else:
+            st.warning("Passwords do not match.")
+
     submitted = st.button(
-        "Log In  →",
-        key="login_submit",
+        "Create Account",
+        key="register_submit",
         type="primary",
         use_container_width=True,
     )
@@ -450,14 +461,28 @@ def show_login(backend_url: str) -> None:
     if not submitted:
         return
 
-    if not email.strip() or not password:
-        st.error("Email and password are required.")
+    if not email.strip():
+        st.error("Email is required.")
+        return
+
+    if password != confirm_password:
+        st.error("Passwords do not match.")
+        return
+
+    password_errors = validate_password(password)
+
+    if password_errors:
+
+        for error in password_errors:
+            st.error(error)
+
         return
 
     try:
-        with st.spinner("Signing in..."):
+        with st.spinner("Creating account..."):
+
             response = requests.post(
-                f"{backend_url}/api/v1/auth/login",
+                f"{backend_url}/api/v1/auth/register",
                 json={
                     "email": email.strip(),
                     "password": password,
@@ -465,45 +490,50 @@ def show_login(backend_url: str) -> None:
                 timeout=90,
             )
 
-        if response.status_code == 200:
-            data = response.json()
-            access_token = data.get("access_token")
+        if response.status_code == 201:
 
-            if not isinstance(access_token, str) or not access_token:
-                st.error(
-                    "Login API did not return an access token."
-                )
-                return
+            st.success(
+                "Registration successful. "
+                "Your account has been assigned the Employee role."
+            )
 
-            st.session_state["access_token"] = access_token
-            st.rerun()
+            st.info(
+                "Select Back to Login to sign in."
+            )
 
-        elif response.status_code == 401:
-            st.error("Invalid email or password.")
+        elif response.status_code == 409:
+
+            st.error(
+                "Registration could not be completed. "
+                "The email may already be registered."
+            )
 
         elif response.status_code == 422:
-            st.error("Please enter valid login details.")
+
+            st.error(
+                "Registration details are invalid. "
+                "Check the password requirements."
+            )
 
         elif response.status_code == 503:
-            st.error("Login service is temporarily unavailable.")
+
+            st.error(
+                "Registration is currently unavailable."
+            )
 
         else:
+
             st.error(
-                f"Login failed. HTTP {response.status_code}."
+                f"Registration failed. HTTP {response.status_code}."
             )
 
     except requests.exceptions.Timeout:
-        st.error(
-            "Login request timed out. Render may still be starting."
-        )
+        st.error("Registration request timed out.")
 
     except requests.exceptions.RequestException:
         st.error(
             "Unable to communicate with the backend."
         )
-
-    except ValueError:
-        st.error("Login API returned invalid JSON.")
 
 
 # ==================================================
