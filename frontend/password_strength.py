@@ -19,19 +19,6 @@ PASSWORD_HINT = (
     "letters, a number, and a special character."
 )
 
-
-PASSWORD_RULES = """
-**Password requirements**
-
-- Minimum 8 characters
-- Maximum 20 characters
-- At least one lowercase letter
-- At least one uppercase letter
-- At least one number
-- At least one special character
-"""
-
-
 # ==================================================
 # Password Validation
 # ==================================================
@@ -160,10 +147,8 @@ def show_password_strength(
     email: str = "",
 ) -> None:
     """
-    Display a four-segment password-strength indicator.
-
-    Intended for registration, password reset,
-    and password change.
+    Display a clean four-segment password-strength
+    indicator using zxcvbn estimation.
     """
 
     if not password:
@@ -178,6 +163,7 @@ def show_password_strength(
     label = result["label"]
     segments = result["segments"]
 
+    # Build the four strength segments.
     bars = ""
 
     for index in range(4):
@@ -189,53 +175,36 @@ def show_password_strength(
         )
 
         bars += (
-            f'<div style="flex:1;height:9px;'
+            f'<div style="flex:1;height:8px;'
             f'background:{background};'
             f'border-radius:6px;"></div>'
         )
 
-    st.markdown(
-        f"""
-        <div style="margin-top:12px;margin-bottom:12px;">
-
-            <div style="
-                font-weight:700;
-                color:#172c52;
-                margin-bottom:9px;
-            ">
-                Password strength
-            </div>
-
-            <div style="
-                display:flex;
-                gap:5px;
-                width:100%;
-            ">
-                {bars}
-            </div>
-
-            <div style="
-                color:{color};
-                font-weight:700;
-                margin-top:9px;
-            ">
-                {label} password
-            </div>
-
-        </div>
-        """,
-        unsafe_allow_html=True,
+    # Use compact HTML without leading indentation.
+    html_content = (
+        '<div style="margin-top:12px;margin-bottom:12px;">'
+        '<div style="font-weight:700;color:#172c52;'
+        'margin-bottom:10px;">'
+        'Password strength'
+        '</div>'
+        '<div style="display:flex;gap:5px;width:100%;">'
+        f'{bars}'
+        '</div>'
+        '<div style="display:flex;justify-content:space-between;'
+        'align-items:center;margin-top:10px;">'
+        f'<span style="color:{color};font-weight:700;">'
+        f'{label} password'
+        '</span>'
+        f'<span style="background:{color}22;color:{color};'
+        'padding:3px 10px;border-radius:15px;'
+        'font-size:13px;font-weight:700;">'
+        f'{label}'
+        '</span>'
+        '</div>'
+        '</div>'
     )
 
-    if result["feedback"]:
-        st.caption(
-            html.unescape(result["feedback"])
-        )
-
-    errors = validate_password(password)
-
-    if errors:
-        st.caption(
-            "The password must also satisfy all "
-            "registration requirements."
-        )
+    st.markdown(
+        html_content,
+        unsafe_allow_html=True,
+    )

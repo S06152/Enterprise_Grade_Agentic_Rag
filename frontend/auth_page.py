@@ -2,7 +2,6 @@ import requests
 import streamlit as st
 
 from password_strength import (
-    PASSWORD_RULES,
     PASSWORD_HINT,
     validate_password,
     show_password_strength,
@@ -356,8 +355,6 @@ def show_registration(backend_url: str) -> None:
     Display Registration with zxcvbn password-strength
     estimation and password-policy validation.
     """
-
-    st.markdown(PASSWORD_RULES)
 
     email = st.text_input(
         "Email Address",
