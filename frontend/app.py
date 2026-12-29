@@ -746,3 +746,162 @@ if current_user.get("role") == "Admin":
             st.error(
                 "Unable to communicate with the Admin API."
             )
+
+    # ==================================================
+    # Temporary Phase 2.7 Document Ownership Verification
+    # ==================================================
+
+    if st.button("Verify Document Ownership RBAC"):
+
+        token = st.session_state.get("access_token")
+
+        if not token:
+            st.error("Authentication token is missing.")
+            st.stop()
+
+        headers = {
+            "Authorization": f"Bearer {token}",
+        }
+
+        try:
+            with st.spinner("Verifying document ownership..."):
+
+                # Step 1: List authorized documents
+                list_response = requests.get(
+                    f"{backend_url}/api/v1/documents",
+                    headers=headers,
+                    timeout=90,
+                )
+
+                st.write(
+                    f"Document List HTTP Status: "
+                    f"{list_response.status_code}"
+                )
+
+                if list_response.status_code != 200:
+                    st.error(
+                        "FAIL: Document listing request failed."
+                    )
+                    st.stop()
+
+                documents = list_response.json()
+
+                filenames = {
+                    doc["filename"]
+                    for doc in documents
+                }
+
+                role = current_user.get("role")
+
+                # Step 2: Verify list visibility
+                if role == "Admin":
+
+                    if {
+                        "rbac_admin_test.pdf",
+                        "rbac_employee_test.pdf",
+                    }.issubset(filenames):
+
+                        st.success(
+                            "PASS: Admin can list both documents."
+                        )
+
+                    else:
+
+                        st.error(
+                            "FAIL: Admin cannot see all test documents."
+                        )
+
+                elif role == "Employee":
+
+                    if (
+                        "rbac_employee_test.pdf" in filenames
+                        and "rbac_admin_test.pdf" not in filenames
+                    ):
+
+                        st.success(
+                            "PASS: Employee sees only owned document."
+                        )
+
+                    else:
+
+                        st.error(
+                            "FAIL: Employee document isolation failed."
+                        )
+
+                # Step 3: Get test document IDs from known records
+                test_documents = {
+                    doc["filename"]: doc["id"]
+                    for doc in documents
+                }
+
+                # Step 4: Verify document access
+                if role == "Admin":
+
+                    employee_document_id = test_documents.get(
+                        "rbac_employee_test.pdf"
+                    )
+
+                    if employee_document_id:
+
+                        view_response = requests.get(
+                            (
+                                f"{backend_url}/api/v1/documents/"
+                                f"{employee_document_id}"
+                            ),
+                            headers=headers,
+                            timeout=90,
+                        )
+
+                        if view_response.status_code == 200:
+
+                            st.success(
+                                "PASS: Admin can view Employee document."
+                            )
+
+                        else:
+
+                            st.error(
+                                "FAIL: Admin document access failed."
+                            )
+
+                elif role == "Employee":
+
+                    # Admin-owned document ID from Neon
+                    admin_document_id = (
+                        "12c0dc06-7011-4e65-8625-"
+                        "cd7a6c26d723"
+                    )
+
+                    view_response = requests.get(
+                        (
+                            f"{backend_url}/api/v1/documents/"
+                            f"{admin_document_id}"
+                        ),
+                        headers=headers,
+                        timeout=90,
+                    )
+
+                    if view_response.status_code == 404:
+
+                        st.success(
+                            "PASS: Employee denied access "
+                            "to Admin document."
+                        )
+
+                    else:
+
+                        st.error(
+                            "FAIL: Employee accessed unauthorized document."
+                        )
+
+        except requests.exceptions.RequestException:
+
+            st.error(
+                "Unable to complete document RBAC verification."
+            )
+
+        except (ValueError, KeyError, TypeError):
+
+            st.error(
+                "Unexpected document API response."
+            )
