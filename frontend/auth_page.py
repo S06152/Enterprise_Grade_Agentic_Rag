@@ -622,7 +622,7 @@ def show_auth_page(backend_url: str) -> None:
                 <span>◆</span>
             </div>
             """,
-            unsafe=True,
+            unsafe_allow_html=True,
         )
 
         if view == "login":
