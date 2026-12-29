@@ -13,6 +13,7 @@ from fastapi.security import (
     HTTPBearer,
 )
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.core.config import get_settings
@@ -48,6 +49,7 @@ from backend.services.document_access import (
 from backend.services.token_service import (
     revoke_token,
 )
+
 from backend.schemas.password import (
     ChangePasswordRequest,
     ChangePasswordResponse,
@@ -58,6 +60,36 @@ from backend.services.password_service import (
 )
 
 # ==================================================
+# Email OTP Password Reset Imports
+# ==================================================
+
+from backend.schemas.password_reset import (
+    ForgotPasswordRequest,
+    ForgotPasswordResponse,
+    VerifyResetOTPRequest,
+    VerifyResetOTPResponse,
+    ResetPasswordRequest,
+    ResetPasswordResponse,
+)
+
+from backend.services.email_service import (
+    send_password_reset_otp,
+    EmailDeliveryError,
+)
+
+from backend.services.password_reset_service import (
+    create_password_reset_otp,
+    verify_password_reset_otp,
+    reset_password_with_token,
+    InvalidOTPError,
+    OTPAttemptsExceededError,
+    OTPCooldownError,
+    InvalidResetTokenError,
+    PasswordResetError,
+)
+
+
+# ==================================================
 # Authentication Router
 # ==================================================
 
@@ -65,7 +97,6 @@ router = APIRouter(
     prefix="/api/v1/auth",
     tags=["Authentication"],
 )
-
 
 logout_bearer = HTTPBearer(auto_error=False)
 
@@ -217,7 +248,6 @@ def logout(
             },
         )
 
-    # Decode token already validated by get_current_user.
     payload = decode_access_token(
         credentials.credentials
     )
@@ -239,6 +269,7 @@ def logout(
     return {
         "message": "Logout successful."
     }
+
 
 # ==================================================
 # Change Password
@@ -270,4 +301,148 @@ def change_password(
 
     return ChangePasswordResponse(
         message="Password changed successfully."
+    )
+
+
+# ==================================================
+# Forgot Password - Request Email OTP
+# ==================================================
+
+@router.post(
+    "/forgot-password",
+    response_model=ForgotPasswordResponse,
+)
+def forgot_password(
+    request: ForgotPasswordRequest,
+    db: Session = Depends(get_db),
+) -> ForgotPasswordResponse:
+    """Request a password-reset OTP."""
+
+    generic_message = (
+        "If the email is registered, "
+        "a verification code will be sent."
+    )
+
+    email = str(request.email).strip().lower()
+
+    user = db.execute(
+        select(User).where(
+            User.email == email,
+            User.is_active.is_(True),
+        )
+    ).scalar_one_or_none()
+
+    if user is None:
+        return ForgotPasswordResponse(
+            message=generic_message
+        )
+
+    try:
+        otp = create_password_reset_otp(
+            db=db,
+            user_id=user.id,
+        )
+
+        send_password_reset_otp(
+            recipient_email=user.email,
+            otp=otp,
+        )
+
+    except OTPCooldownError:
+        # Do not reveal account state.
+        pass
+
+    except (EmailDeliveryError, PasswordResetError):
+        # Delivery failures must be logged securely by
+        # the service and handled without leaking details.
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Password recovery is temporarily unavailable.",
+        )
+
+    return ForgotPasswordResponse(
+        message=generic_message
+    )
+
+
+# ==================================================
+# Forgot Password - Verify Email OTP
+# ==================================================
+
+@router.post(
+    "/verify-reset-otp",
+    response_model=VerifyResetOTPResponse,
+)
+def verify_reset_otp(
+    request: VerifyResetOTPRequest,
+    db: Session = Depends(get_db),
+) -> VerifyResetOTPResponse:
+    """Verify OTP and issue password-reset authorization."""
+
+    email = str(request.email).strip().lower()
+
+    user = db.execute(
+        select(User).where(
+            User.email == email,
+            User.is_active.is_(True),
+        )
+    ).scalar_one_or_none()
+
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired verification code.",
+        )
+
+    try:
+        reset_token = verify_password_reset_otp(
+            db=db,
+            user_id=user.id,
+            otp=request.otp,
+        )
+
+    except (InvalidOTPError, OTPAttemptsExceededError):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired verification code.",
+        )
+
+    return VerifyResetOTPResponse(
+        message="OTP verified successfully.",
+        reset_token=reset_token,
+    )
+
+
+# ==================================================
+# Forgot Password - Reset Password
+# ==================================================
+
+@router.post(
+    "/reset-password",
+    response_model=ResetPasswordResponse,
+)
+def reset_password(
+    request: ResetPasswordRequest,
+    db: Session = Depends(get_db),
+) -> ResetPasswordResponse:
+    """Reset password using verified authorization."""
+
+    try:
+        reset_password_with_token(
+            db=db,
+            reset_token=request.reset_token,
+            new_password=request.new_password,
+        )
+
+    except InvalidResetTokenError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired password-reset authorization.",
+        )
+
+    return ResetPasswordResponse(
+        message=(
+            "Password reset successfully. "
+            "Please log in using your new password."
+        )
     )

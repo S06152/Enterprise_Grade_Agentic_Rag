@@ -1,11 +1,16 @@
 from functools import lru_cache
 
 from pydantic import Field
+
 from pydantic_settings import (
     BaseSettings,
     SettingsConfigDict,
 )
 
+
+# ==================================================
+# Application Settings
+# ==================================================
 
 class Settings(BaseSettings):
     """Centralized application configuration."""
@@ -15,6 +20,7 @@ class Settings(BaseSettings):
     # ==================================================
 
     APP_NAME: str = "Agentic RAG Platform"
+
     APP_VERSION: str = "0.1.0"
 
     ENVIRONMENT: str = "development"
@@ -48,8 +54,11 @@ class Settings(BaseSettings):
     )
 
     # Reserved for external identity-provider integration
+
     JWT_ISSUER: str | None = None
+
     JWT_AUDIENCE: str | None = None
+
     JWT_JWKS_URL: str | None = None
 
     # ==================================================
@@ -61,15 +70,70 @@ class Settings(BaseSettings):
     REGISTRATION_ENABLED: bool = False
 
     # ==================================================
-    # SMTP Configuration
+    # Existing SMTP Configuration
     # ==================================================
+    # Preserved for backward compatibility.
+    # Brevo HTTPS API will be used for Email OTP.
 
     SMTP_HOST: str | None = None
+
     SMTP_PORT: int = 587
 
     SMTP_USERNAME: str | None = None
+
     SMTP_PASSWORD: str | None = None
+
     SMTP_FROM_EMAIL: str | None = None
+
+    # ==================================================
+    # Brevo Transactional Email Configuration
+    # ==================================================
+
+    BREVO_API_KEY: str | None = None
+
+    EMAIL_FROM_ADDRESS: str | None = None
+
+    EMAIL_FROM_NAME: str = "Agentic RAG Platform"
+
+    # ==================================================
+    # Email OTP Security Configuration
+    # ==================================================
+
+    OTP_LENGTH: int = Field(
+        default=6,
+        ge=6,
+        le=8,
+    )
+
+    OTP_EXPIRE_MINUTES: int = Field(
+        default=5,
+        ge=1,
+        le=15,
+    )
+
+    OTP_MAX_ATTEMPTS: int = Field(
+        default=5,
+        ge=1,
+        le=10,
+    )
+
+    OTP_RESEND_COOLDOWN_SECONDS: int = Field(
+        default=60,
+        ge=30,
+        le=300,
+    )
+
+    OTP_HASH_SECRET: str | None = None
+
+    # ==================================================
+    # Password Reset Authorization
+    # ==================================================
+
+    PASSWORD_RESET_TOKEN_EXPIRE_MINUTES: int = Field(
+        default=5,
+        ge=1,
+        le=15,
+    )
 
     # ==================================================
     # Frontend Configuration
@@ -87,6 +151,10 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+
+# ==================================================
+# Cached Settings
+# ==================================================
 
 @lru_cache
 def get_settings() -> Settings:
