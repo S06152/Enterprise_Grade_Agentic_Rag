@@ -699,3 +699,50 @@ if current_user.get("role") == "Admin":
             st.error(
                 "Unexpected response from the Admin API."
             )
+
+if current_user.get("role") == "Admin":
+
+    if st.button("Verify Invalid Role Rejection"):
+
+        token = st.session_state.get("access_token")
+
+        if not token:
+            st.error("Authentication token is missing.")
+            st.stop()
+
+        headers = {
+            "Authorization": f"Bearer {token}",
+        }
+
+        try:
+            # Send an intentionally invalid role
+            response = requests.patch(
+                (
+                    f"{backend_url}/api/v1/admin/users/"
+                    f"{current_user['id']}/role"
+                ),
+                headers=headers,
+                json={
+                    "role": "SuperAdmin",
+                },
+                timeout=90,
+            )
+
+            st.write(
+                f"Invalid Role HTTP Status: "
+                f"{response.status_code}"
+            )
+
+            if response.status_code == 422:
+                st.success(
+                    "PASS: Invalid role correctly rejected."
+                )
+            else:
+                st.error(
+                    "FAIL: Invalid role was not rejected."
+                )
+
+        except requests.exceptions.RequestException:
+            st.error(
+                "Unable to communicate with the Admin API."
+            )
