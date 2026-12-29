@@ -180,6 +180,149 @@ def check_database_health() -> dict:
 
 
 # ==================================================
+# Secure Logout
+# ==================================================
+
+def logout_user(
+    backend_url: str,
+    access_token: str,
+) -> None:
+    """Revoke the JWT and clear the Streamlit session."""
+
+    try:
+        with st.spinner("Logging out..."):
+
+            response = requests.post(
+                f"{backend_url}/api/v1/auth/logout",
+                headers={
+                    "Authorization": f"Bearer {access_token}",
+                },
+                timeout=30,
+            )
+
+        if response.status_code not in (
+            200,
+            204,
+            401,
+        ):
+
+            st.error(
+                "Logout could not be confirmed. "
+                f"HTTP {response.status_code}."
+            )
+
+            return
+
+    except requests.exceptions.Timeout:
+
+        st.error(
+            "Logout request timed out. Please retry."
+        )
+
+        return
+
+    except requests.exceptions.RequestException:
+
+        st.error(
+            "Unable to reach the logout service. "
+            "Please retry."
+        )
+
+        return
+
+    st.session_state.pop(
+        "access_token",
+        None,
+    )
+
+    st.rerun()
+
+
+# ==================================================
+# User Profile Menu
+# ==================================================
+
+def show_user_profile_menu(
+    backend_url: str,
+    access_token: str,
+    current_user: dict,
+) -> None:
+    """
+    Display the authenticated user's profile menu.
+
+    Options:
+    - My Profile
+    - Change Password
+    - Settings
+    - Logout
+    """
+
+    with st.popover(
+        "👤",
+        help="User Profile",
+    ):
+
+        st.markdown("### User Profile")
+
+        # ==================================================
+        # My Profile
+        # ==================================================
+
+        with st.expander("👤 My Profile"):
+
+            st.write(
+                f"**Email:** {current_user.get('email', 'Unknown')}"
+            )
+
+            st.write(
+                f"**User ID:** {current_user.get('id', 'Unknown')}"
+            )
+
+            st.write(
+                f"**Role:** {current_user.get('role', 'Unknown')}"
+            )
+
+        # ==================================================
+        # Change Password
+        # ==================================================
+
+        with st.expander("🔑 Change Password"):
+
+            show_change_password(
+                backend_url=backend_url,
+                access_token=access_token,
+            )
+
+        # ==================================================
+        # Settings
+        # ==================================================
+
+        with st.expander("⚙️ Settings"):
+
+            st.write("Account Settings")
+
+            st.info(
+                "Additional account preferences "
+                "will be available in future phases."
+            )
+
+        # ==================================================
+        # Logout
+        # ==================================================
+
+        if st.button(
+            "🚪 Logout",
+            key="profile_logout_button",
+            use_container_width=True,
+        ):
+
+            logout_user(
+                backend_url=backend_url,
+                access_token=access_token,
+            )
+
+
+# ==================================================
 # Application Initialization
 # ==================================================
 
@@ -276,78 +419,23 @@ with st.sidebar:
         f"Role: {current_user.get('role', 'Unknown')}"
     )
 
-    # ==================================================
-    # Secure Logout
-    # ==================================================
 
-    if st.button(
-        "Logout",
-        key="logout_button",
-    ):
+# ==================================================
+# Main Application Header
+# ==================================================
 
-        token = st.session_state.get("access_token")
+header_left, header_right = st.columns(
+    [10, 1],
+    vertical_alignment="center",
+)
 
-        if token:
+with header_right:
 
-            try:
-                with st.spinner("Logging out..."):
-
-                    response = requests.post(
-                        f"{backend_url}/api/v1/auth/logout",
-                        headers={
-                            "Authorization": f"Bearer {token}",
-                        },
-                        timeout=30,
-                    )
-
-                if response.status_code not in (
-                    200,
-                    204,
-                    401,
-                ):
-
-                    st.error(
-                        "Backend logout could not be confirmed. "
-                        f"HTTP {response.status_code}."
-                    )
-
-                    st.stop()
-
-            except requests.exceptions.Timeout:
-
-                st.error(
-                    "Logout request timed out. "
-                    "Please retry."
-                )
-
-                st.stop()
-
-            except requests.exceptions.RequestException:
-
-                st.error(
-                    "Unable to reach the logout service. "
-                    "Please retry."
-                )
-
-                st.stop()
-
-        st.session_state.pop(
-            "access_token",
-            None,
-        )
-
-        st.rerun()
-
-    # ==================================================
-    # Account Settings
-    # ==================================================
-
-    with st.expander("Account Settings"):
-
-        show_change_password(
-            backend_url=backend_url,
-            access_token=access_token,
-        )
+    show_user_profile_menu(
+        backend_url=backend_url,
+        access_token=access_token,
+        current_user=current_user,
+    )
 
 
 # ==================================================
