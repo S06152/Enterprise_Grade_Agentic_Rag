@@ -642,3 +642,60 @@ if st.button("Demote Test Admin to Employee"):
         st.error(
             "Unexpected response from the Admin API."
         )
+
+if current_user.get("role") == "Admin":
+
+    if st.button("Verify Final Admin Protection"):
+
+        token = st.session_state.get("access_token")
+
+        if not token:
+            st.error("Authentication token is missing.")
+            st.stop()
+
+        headers = {
+            "Authorization": f"Bearer {token}",
+        }
+
+        try:
+            # Attempt to demote the currently logged-in Admin
+            response = requests.patch(
+                (
+                    f"{backend_url}/api/v1/admin/users/"
+                    f"{current_user['id']}/role"
+                ),
+                headers=headers,
+                json={
+                    "role": "Employee",
+                },
+                timeout=90,
+            )
+
+            st.write(
+                f"Final Admin Protection HTTP Status: "
+                f"{response.status_code}"
+            )
+
+            if (
+                response.status_code == 409
+                and response.json().get("detail")
+                == "Cannot demote the final active Admin."
+            ):
+                st.success(
+                    "PASS: Final Admin demotion prevented."
+                )
+            else:
+                st.error(
+                    "FAIL: Final Admin protection did not "
+                    "return the expected response."
+                )
+
+        except requests.exceptions.RequestException:
+            st.error(
+                "Unable to communicate with the Admin API."
+            )
+
+        except (ValueError, KeyError, TypeError):
+            st.error(
+                "Unexpected response from the Admin API."
+            )
