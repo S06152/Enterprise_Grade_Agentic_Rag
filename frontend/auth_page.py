@@ -11,8 +11,7 @@ import streamlit as st
 PASSWORD_RULES = """
 **Password requirements**
 
-- Minimum 8 characters
-- Maximum 20 characters
+- Minimum 12 characters
 - At least one lowercase letter
 - At least one uppercase letter
 - At least one number
@@ -25,18 +24,18 @@ PASSWORD_RULES = """
 # ==================================================
 
 def validate_password(password: str) -> list[str]:
-    """Validate registration password requirements."""
+    """Validate password complexity."""
 
     errors = []
 
-    if len(password) < 8:
+    if len(password) < 12:
         errors.append(
-            "Password must contain at least 8 characters."
+            "Password must contain at least 12 characters."
         )
 
-    if len(password) > 20:
+    if len(password) > 128:
         errors.append(
-            "Password must not exceed 20 characters."
+            "Password must not exceed 128 characters."
         )
 
     if not re.search(r"[a-z]", password):
@@ -63,76 +62,6 @@ def validate_password(password: str) -> list[str]:
 
 
 # ==================================================
-# Password Strength
-# ==================================================
-
-def get_password_strength(password: str) -> str:
-    """Classify password strength."""
-
-    if not password:
-        return ""
-
-    if validate_password(password):
-        return "Weak"
-
-    length = len(password)
-
-    if length <= 11:
-        return "Medium"
-
-    if length <= 15:
-        return "Strong"
-
-    return "Very Strong"
-
-
-def show_password_strength(password: str) -> None:
-    """Display password-strength feedback."""
-
-    if not password:
-        return
-
-    strength = get_password_strength(password)
-
-    strength_config = {
-        "Weak": {
-            "color": "#dc3545",
-            "progress": 25,
-        },
-        "Medium": {
-            "color": "#f59e0b",
-            "progress": 50,
-        },
-        "Strong": {
-            "color": "#16a34a",
-            "progress": 75,
-        },
-        "Very Strong": {
-            "color": "#087f5b",
-            "progress": 100,
-        },
-    }
-
-    config = strength_config[strength]
-
-    st.markdown(
-        f"""
-        <div style="
-            color: {config['color']};
-            font-weight: 700;
-            margin-top: 5px;
-            margin-bottom: 5px;
-        ">
-            Password Strength: {strength}
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-    st.progress(config["progress"])
-
-
-# ==================================================
 # Login Page Styling
 # ==================================================
 
@@ -142,6 +71,8 @@ def apply_auth_styles() -> None:
     st.markdown(
         """
         <style>
+
+        /* Authentication page background */
 
         .stApp {
             background:
@@ -163,6 +94,8 @@ def apply_auth_styles() -> None:
                 );
         }
 
+        /* Hide Streamlit default decoration */
+
         [data-testid="stHeader"] {
             background: transparent;
         }
@@ -177,6 +110,8 @@ def apply_auth_styles() -> None:
             padding-bottom: 3rem;
         }
 
+        /* Authentication card */
+
         .st-key-auth_card {
             background: #ffffff;
             border-radius: 18px;
@@ -185,6 +120,8 @@ def apply_auth_styles() -> None:
                 0 14px 35px rgba(24, 85, 165, 0.17);
             border: 1px solid #e5efff;
         }
+
+        /* Logo and heading */
 
         .auth-logo {
             text-align: center;
@@ -226,11 +163,15 @@ def apply_auth_styles() -> None:
             padding: 0 12px;
         }
 
+        /* Form labels */
+
         .st-key-auth_card label {
             color: #172c52 !important;
             font-size: 17px !important;
             font-weight: 650 !important;
         }
+
+        /* Input fields */
 
         .st-key-auth_card
         [data-testid="stTextInput"] input {
@@ -245,8 +186,10 @@ def apply_auth_styles() -> None:
             color: #8995ad;
         }
 
+        /* Primary buttons */
+
         .st-key-auth_card
-        [data-testid="stButton"] button[kind="primary"] {
+        [data-testid="stFormSubmitButton"] button {
             width: 100%;
             min-height: 48px;
             background: #145bd1;
@@ -258,13 +201,15 @@ def apply_auth_styles() -> None:
         }
 
         .st-key-auth_card
-        [data-testid="stButton"] button[kind="primary"]:hover {
+        [data-testid="stFormSubmitButton"] button:hover {
             background: #084bb5;
             color: white;
         }
 
+        /* Navigation buttons */
+
         .st-key-auth_card
-        [data-testid="stButton"] button[kind="secondary"] {
+        [data-testid="stButton"] button {
             border: none;
             background: transparent;
             color: #1261d7;
@@ -272,9 +217,15 @@ def apply_auth_styles() -> None:
         }
 
         .st-key-auth_card
-        [data-testid="stButton"] button[kind="secondary"]:hover {
+        [data-testid="stButton"] button:hover {
             color: #0648a7;
             background: #eef5ff;
+        }
+
+        .auth-footer {
+            text-align: center;
+            color: #415170;
+            font-size: 14px;
         }
 
         @media (max-width: 640px) {
@@ -303,34 +254,27 @@ def apply_auth_styles() -> None:
 # ==================================================
 
 def show_login(backend_url: str) -> None:
-    """Display login with password-strength feedback."""
+    """Display the login form."""
 
-    email = st.text_input(
-        "Email Address",
-        placeholder="Enter your email address",
-        key="login_email",
-    )
+    with st.form("login_form"):
 
-    password = st.text_input(
-        "Password",
-        type="password",
-        placeholder="Enter your password",
-        key="login_password",
-        help=(
-            "Password requirements: 8-20 characters, "
-            "including uppercase, lowercase, number, "
-            "and special character."
-        ),
-    )
+        email = st.text_input(
+            "Email Address",
+            placeholder="Enter your email address",
+            key="login_email",
+        )
 
-    show_password_strength(password)
+        password = st.text_input(
+            "Password",
+            type="password",
+            placeholder="Enter your password",
+            key="login_password",
+        )
 
-    submitted = st.button(
-        "Log In →",
-        key="login_submit",
-        type="primary",
-        use_container_width=True,
-    )
+        submitted = st.form_submit_button(
+            "Log In  →",
+            use_container_width=True,
+        )
 
     if not submitted:
         return
@@ -343,7 +287,7 @@ def show_login(backend_url: str) -> None:
         with st.spinner("Signing in..."):
 
             response = requests.post(
-                frl}/api/v1/auth/login",
+                f"{backend_url}/api/v1/auth/login",
                 json={
                     "email": email.strip(),
                     "password": password,
@@ -381,10 +325,14 @@ def show_login(backend_url: str) -> None:
             st.error("Invalid email or password.")
 
         elif response.status_code == 422:
-            st.error("Please enter valid login details.")
+            st.error(
+                "Please enter a valid email and password."
+            )
 
         elif response.status_code == 404:
-            st.error("Login endpoint was not found.")
+            st.error(
+                "Login endpoint was not found."
+            )
 
         elif response.status_code == 503:
             st.error(
@@ -413,50 +361,36 @@ def show_login(backend_url: str) -> None:
 # ==================================================
 
 def show_registration(backend_url: str) -> None:
-    """Display registration with password-strength feedback."""
+    """Display the registration form."""
 
     st.markdown(PASSWORD_RULES)
 
-    email = st.text_input(
-        "Email Address",
-        placeholder="Enter your email address",
-        key="register_email",
-    )
+    with st.form("register_form"):
 
-    password = st.text_input(
-        "Password",
-        type="password",
-        placeholder="Create a password",
-        key="register_password",
-        help=(
-            "Use 8-20 characters with uppercase, "
-            "lowercase, number, and special character."
-        ),
-    )
+        email = st.text_input(
+            "Email Address",
+            placeholder="Enter your email address",
+            key="register_email",
+        )
 
-    show_password_strength(password)
+        password = st.text_input(
+            "Password",
+            type="password",
+            placeholder="Create a password",
+            key="register_password",
+        )
 
-    confirm_password = st.text_input(
-        "Confirm Password",
-        type="password",
-        placeholder="Confirm your password",
-        key="confirm_password",
-    )
+        confirm_password = st.text_input(
+            "Confirm Password",
+            type="password",
+            placeholder="Confirm your password",
+            key="confirm_password",
+        )
 
-    if confirm_password:
-
-        if password == confirm_password:
-            st.success("Passwords match.")
-
-        else:
-            st.warning("Passwords do not match.")
-
-    submitted = st.button(
-        "Create Account",
-        key="register_submit",
-        type="primary",
-        use_container_width=True,
-    )
+        submitted = st.form_submit_button(
+            "Create Account",
+            use_container_width=True,
+        )
 
     if not submitted:
         return
@@ -494,7 +428,8 @@ def show_registration(backend_url: str) -> None:
 
             st.success(
                 "Registration successful. "
-                "Your account has been assigned the Employee role."
+                "Your account has been assigned "
+                "the Employee role."
             )
 
             st.info(
@@ -502,29 +437,26 @@ def show_registration(backend_url: str) -> None:
             )
 
         elif response.status_code == 409:
-
             st.error(
                 "Registration could not be completed. "
                 "The email may already be registered."
             )
 
         elif response.status_code == 422:
-
             st.error(
                 "Registration details are invalid. "
                 "Check the password requirements."
             )
 
         elif response.status_code == 503:
-
             st.error(
                 "Registration is currently unavailable."
             )
 
         else:
-
             st.error(
-                f"Registration failed. HTTP {response.status_code}."
+                "Registration failed. "
+                f"HTTP {response.status_code}."
             )
 
     except requests.exceptions.Timeout:
