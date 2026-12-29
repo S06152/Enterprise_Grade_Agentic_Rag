@@ -562,3 +562,83 @@ with st.expander("System Health"):
                 st.error(
                     "Admin API returned an unexpected response."
                 )
+
+if st.button("Demote Test Admin to Employee"):
+
+    token = st.session_state.get("access_token")
+
+    if not token:
+        st.error("Authentication token is missing.")
+        st.stop()
+
+    headers = {
+        "Authorization": f"Bearer {token}",
+    }
+
+    try:
+        users_response = requests.get(
+            f"{backend_url}/api/v1/admin/users",
+            headers=headers,
+            timeout=90,
+        )
+
+        if users_response.status_code != 200:
+            st.error(
+                f"Unable to retrieve users: "
+                f"HTTP {users_response.status_code}"
+            )
+            st.stop()
+
+        users = users_response.json()
+
+        target_user = next(
+            (
+                user
+                for user in users
+                if user["email"].lower()
+                == "sanjeevkumar06152@gmail.com"
+            ),
+            None,
+        )
+
+        if target_user is None:
+            st.error("Test account not found.")
+            st.stop()
+
+        response = requests.patch(
+            (
+                f"{backend_url}/api/v1/admin/users/"
+                f"{target_user['id']}/role"
+            ),
+            headers=headers,
+            json={
+                "role": "Employee",
+            },
+            timeout=90,
+        )
+
+        st.write(
+            f"Role Update HTTP Status: {response.status_code}"
+        )
+
+        if (
+            response.status_code == 200
+            and response.json().get("new_role") == "Employee"
+        ):
+            st.success(
+                "PASS: Test Admin demoted to Employee."
+            )
+        else:
+            st.error(
+                "FAIL: Admin-to-Employee demotion failed."
+            )
+
+    except requests.exceptions.RequestException:
+        st.error(
+            "Unable to communicate with the Admin API."
+        )
+
+    except (ValueError, KeyError, TypeError):
+        st.error(
+            "Unexpected response from the Admin API."
+        )
