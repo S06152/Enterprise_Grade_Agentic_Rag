@@ -1,140 +1,12 @@
-import re
-
 import requests
 import streamlit as st
 
-
-# ==================================================
-# Password Requirements
-# ==================================================
-
-PASSWORD_RULES = """
-**Password requirements**
-
-- Minimum 8 characters
-- Maximum 20 characters
-- At least one lowercase letter
-- At least one uppercase letter
-- At least one number
-- At least one special character
-"""
-
-PASSWORD_HINT = (
-    "Use 8-20 characters with at least one uppercase letter, "
-    "one lowercase letter, one number, and one special character."
+from password_strength import (
+    PASSWORD_RULES,
+    PASSWORD_HINT,
+    validate_password,
+    show_password_strength,
 )
-
-
-# ==================================================
-# Password Validation
-# ==================================================
-
-def validate_password(password: str) -> list[str]:
-    """Validate the registration password policy."""
-
-    errors = []
-
-    if len(password) < 8:
-        errors.append(
-            "Password must contain at least 8 characters."
-        )
-
-    if len(password) > 20:
-        errors.append(
-            "Password must not exceed 20 characters."
-        )
-
-    if not re.search(r"[a-z]", password):
-        errors.append(
-            "Password must contain a lowercase letter."
-        )
-
-    if not re.search(r"[A-Z]", password):
-        errors.append(
-            "Password must contain an uppercase letter."
-        )
-
-    if not re.search(r"\d", password):
-        errors.append(
-            "Password must contain a number."
-        )
-
-    if not re.search(r"[^A-Za-z0-9]", password):
-        errors.append(
-            "Password must contain a special character."
-        )
-
-    return errors
-
-
-# ==================================================
-# Password Strength
-# ==================================================
-
-def get_password_strength(password: str) -> str:
-    """Classify password strength for UI feedback."""
-
-    if not password:
-        return ""
-
-    if validate_password(password):
-        return "Weak"
-
-    length = len(password)
-
-    if length <= 11:
-        return "Medium"
-
-    if length <= 15:
-        return "Strong"
-
-    return "Very Strong"
-
-
-def show_password_strength(password: str) -> None:
-    """Display the password-strength indicator."""
-
-    if not password:
-        return
-
-    strength = get_password_strength(password)
-
-    strength_config = {
-        "Weak": {
-            "color": "#dc3545",
-            "progress": 25,
-        },
-        "Medium": {
-            "color": "#f59e0b",
-            "progress": 50,
-        },
-        "Strong": {
-            "color": "#16a34a",
-            "progress": 75,
-        },
-        "Very Strong": {
-            "color": "#087f5b",
-            "progress": 100,
-        },
-    }
-
-    config = strength_config[strength]
-
-    st.markdown(
-        f"""
-        <div style="
-            color: {config['color']};
-            font-weight: 700;
-            margin-top: 5px;
-            margin-bottom: 5px;
-        ">
-            Password Strength: {strength}
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-    st.progress(config["progress"])
 
 
 # ==================================================
@@ -148,7 +20,9 @@ def apply_auth_styles() -> None:
         """
         <style>
 
-        /* Background */
+        /* ==========================================
+           Authentication Background
+        ========================================== */
 
         .stApp {
             background:
@@ -170,19 +44,25 @@ def apply_auth_styles() -> None:
                 );
         }
 
-        /* Streamlit header */
+        /* ==========================================
+           Streamlit Header
+        ========================================== */
 
         [data-testid="stHeader"] {
             background: transparent;
         }
 
-        /* Hide sidebar on authentication page */
+        /* ==========================================
+           Hide Sidebar on Authentication Page
+        ========================================== */
 
         [data-testid="stSidebar"] {
             display: none;
         }
 
-        /* Main container */
+        /* ==========================================
+           Main Container
+        ========================================== */
 
         [data-testid="stMainBlockContainer"] {
             max-width: 760px;
@@ -190,7 +70,9 @@ def apply_auth_styles() -> None:
             padding-bottom: 3rem;
         }
 
-        /* Authentication card */
+        /* ==========================================
+           Authentication Card
+        ========================================== */
 
         .st-key-auth_card {
             background: #ffffff;
@@ -201,7 +83,9 @@ def apply_auth_styles() -> None:
             border: 1px solid #e5efff;
         }
 
-        /* Logo */
+        /* ==========================================
+           Logo
+        ========================================== */
 
         .auth-logo {
             text-align: center;
@@ -210,7 +94,9 @@ def apply_auth_styles() -> None:
             margin-bottom: 4px;
         }
 
-        /* Welcome / Sign Up heading */
+        /* ==========================================
+           Welcome / Sign Up Heading
+        ========================================== */
 
         .auth-welcome {
             text-align: center;
@@ -220,7 +106,9 @@ def apply_auth_styles() -> None:
             margin-bottom: 12px;
         }
 
-        /* Application title */
+        /* ==========================================
+           Application Title
+        ========================================== */
 
         .auth-title {
             background: #deebff;
@@ -233,7 +121,9 @@ def apply_auth_styles() -> None:
             margin-bottom: 18px;
         }
 
-        /* Decorative divider */
+        /* ==========================================
+           Decorative Divider
+        ========================================== */
 
         .auth-divider {
             text-align: center;
@@ -249,7 +139,9 @@ def apply_auth_styles() -> None:
             padding: 0 12px;
         }
 
-        /* Labels */
+        /* ==========================================
+           Input Labels
+        ========================================== */
 
         .st-key-auth_card label {
             color: #172c52 !important;
@@ -257,7 +149,9 @@ def apply_auth_styles() -> None:
             font-weight: 650 !important;
         }
 
-        /* Inputs */
+        /* ==========================================
+           Input Fields
+        ========================================== */
 
         .st-key-auth_card
         [data-testid="stTextInput"] input {
@@ -272,7 +166,9 @@ def apply_auth_styles() -> None:
             color: #8995ad;
         }
 
-        /* Primary buttons */
+        /* ==========================================
+           Primary Buttons
+        ========================================== */
 
         .st-key-auth_card
         [data-testid="stButton"] button[kind="primary"] {
@@ -292,7 +188,9 @@ def apply_auth_styles() -> None:
             color: white;
         }
 
-        /* Secondary buttons */
+        /* ==========================================
+           Secondary Buttons
+        ========================================== */
 
         .st-key-auth_card
         [data-testid="stButton"] button[kind="secondary"] {
@@ -308,7 +206,9 @@ def apply_auth_styles() -> None:
             background: #eef5ff;
         }
 
-        /* Mobile layout */
+        /* ==========================================
+           Mobile Layout
+        ========================================== */
 
         @media (max-width: 640px) {
 
@@ -336,7 +236,12 @@ def apply_auth_styles() -> None:
 # ==================================================
 
 def show_login(backend_url: str) -> None:
-    """Display login with password-strength feedback."""
+    """
+    Display the Login page.
+
+    No password-strength indicator or password hint
+    is displayed during login.
+    """
 
     email = st.text_input(
         "Email Address",
@@ -349,10 +254,7 @@ def show_login(backend_url: str) -> None:
         type="password",
         placeholder="Enter your password",
         key="login_password",
-        help=PASSWORD_HINT,
     )
-
-    show_password_strength(password)
 
     submitted = st.button(
         "Log In →",
@@ -365,7 +267,9 @@ def show_login(backend_url: str) -> None:
         return
 
     if not email.strip() or not password:
-        st.error("Email and password are required.")
+        st.error(
+            "Email and password are required."
+        )
         return
 
     try:
@@ -407,13 +311,19 @@ def show_login(backend_url: str) -> None:
             st.rerun()
 
         elif response.status_code == 401:
-            st.error("Invalid email or password.")
+            st.error(
+                "Invalid email or password."
+            )
 
         elif response.status_code == 422:
-            st.error("Please enter valid login details.")
+            st.error(
+                "Please enter valid login details."
+            )
 
         elif response.status_code == 404:
-            st.error("Login endpoint was not found.")
+            st.error(
+                "Login endpoint was not found."
+            )
 
         elif response.status_code == 503:
             st.error(
@@ -442,7 +352,10 @@ def show_login(backend_url: str) -> None:
 # ==================================================
 
 def show_registration(backend_url: str) -> None:
-    """Display registration with password-strength feedback."""
+    """
+    Display Registration with zxcvbn password-strength
+    estimation and password-policy validation.
+    """
 
     st.markdown(PASSWORD_RULES)
 
@@ -460,7 +373,14 @@ def show_registration(backend_url: str) -> None:
         help=PASSWORD_HINT,
     )
 
-    show_password_strength(password)
+    # ==================================================
+    # Password Strength Indicator
+    # ==================================================
+
+    show_password_strength(
+        password=password,
+        email=email.strip(),
+    )
 
     confirm_password = st.text_input(
         "Confirm Password",
@@ -469,13 +389,25 @@ def show_registration(backend_url: str) -> None:
         key="confirm_password",
     )
 
+    # ==================================================
+    # Password Confirmation
+    # ==================================================
+
     if confirm_password:
 
         if password == confirm_password:
-            st.success("Passwords match.")
+            st.success(
+                "Passwords match."
+            )
 
         else:
-            st.warning("Passwords do not match.")
+            st.warning(
+                "Passwords do not match."
+            )
+
+    # ==================================================
+    # Registration Button
+    # ==================================================
 
     submitted = st.button(
         "Create Account",
@@ -487,12 +419,20 @@ def show_registration(backend_url: str) -> None:
     if not submitted:
         return
 
+    # ==================================================
+    # Registration Validation
+    # ==================================================
+
     if not email.strip():
-        st.error("Email is required.")
+        st.error(
+            "Email address is required."
+        )
         return
 
     if password != confirm_password:
-        st.error("Passwords do not match.")
+        st.error(
+            "Passwords do not match."
+        )
         return
 
     password_errors = validate_password(password)
@@ -503,6 +443,10 @@ def show_registration(backend_url: str) -> None:
             st.error(error)
 
         return
+
+    # ==================================================
+    # FastAPI Registration Request
+    # ==================================================
 
     try:
         with st.spinner("Creating account..."):
@@ -520,7 +464,8 @@ def show_registration(backend_url: str) -> None:
 
             st.success(
                 "Registration successful. "
-                "Your account has been assigned the Employee role."
+                "Your account has been assigned "
+                "the Employee role."
             )
 
             st.info(
@@ -554,7 +499,9 @@ def show_registration(backend_url: str) -> None:
             )
 
     except requests.exceptions.Timeout:
-        st.error("Registration request timed out.")
+        st.erroror(
+            "Registration request timed out."
+        )
 
     except requests.exceptions.RequestException:
         st.error(
@@ -567,7 +514,7 @@ def show_registration(backend_url: str) -> None:
 # ==================================================
 
 def set_auth_view(view: str) -> None:
-    """Switch between login and registration."""
+    """Switch between Login and Registration."""
 
     st.session_state["auth_view"] = view
 
@@ -588,10 +535,18 @@ def show_auth_page(backend_url: str) -> None:
 
     with st.container(key="auth_card"):
 
+        # ==================================================
+        # Logo
+        # ==================================================
+
         st.markdown(
             '<div class="auth-logo">📄🔎</div>',
             unsafe_allow_html=True,
         )
+
+        # ==================================================
+        # Page Heading
+        # ==================================================
 
         if view == "login":
 
@@ -607,6 +562,10 @@ def show_auth_page(backend_url: str) -> None:
                 unsafe_allow_html=True,
             )
 
+        # ==================================================
+        # Application Title
+        # ==================================================
+
         st.markdown(
             """
             <div class="auth-title">
@@ -616,19 +575,28 @@ def show_auth_page(backend_url: str) -> None:
             unsafe_allow_html=True,
         )
 
+        # ==================================================
+        # Decorative Divider
+        # ==================================================
+
         st.markdown(
             """
-            <div class="auth-divider">
+          <div class="auth-divider">
                 <span>◆</span>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
+        # ==================================================
+        # Login View
+        # ==================================================
+
         if view == "login":
 
             show_login(backend_url)
 
+            # Forgot Password remains postponed.
             st.button(
                 "Forgot Password?",
                 key="forgot_password_disabled",
@@ -652,6 +620,10 @@ def show_auth_page(backend_url: str) -> None:
                     on_click=set_auth_view,
                     args=("register",),
                 )
+
+        # ==================================================
+        # Registration View
+        # ==================================================
 
         else:
 

@@ -24,3 +24,4 @@ alembic>=1.14,<2.0
 pwdlib[argon2]>=0.2,<1.0
 email-validator>=2.2,<3.0
 PyJWT>=2.9,<3.0
+zxcvbn==4.5.0
