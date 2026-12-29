@@ -6,6 +6,7 @@ import streamlit as st
 from auth_page import show_auth_page
 from main_page import show_main_page
 from rbac_page import show_authorized_documents
+from change_password import show_change_password
 
 
 # ==================================================
@@ -56,7 +57,6 @@ def check_backend_health() -> dict:
         )
 
         response.raise_for_status()
-
         return response.json()
 
     except requests.exceptions.Timeout:
@@ -121,7 +121,6 @@ def check_database_health() -> dict:
         )
 
         response.raise_for_status()
-
         return response.json()
 
     except requests.exceptions.Timeout:
@@ -277,7 +276,14 @@ with st.sidebar:
         f"Role: {current_user.get('role', 'Unknown')}"
     )
 
-    if st.button("Logout"):
+    # ==================================================
+    # Secure Logout
+    # ==================================================
+
+    if st.button(
+        "Logout",
+        key="logout_button",
+    ):
 
         token = st.session_state.get("access_token")
 
@@ -310,7 +316,8 @@ with st.sidebar:
             except requests.exceptions.Timeout:
 
                 st.error(
-                    "Logout request timed out. Please retry."
+                    "Logout request timed out. "
+                    "Please retry."
                 )
 
                 st.stop()
@@ -330,6 +337,17 @@ with st.sidebar:
         )
 
         st.rerun()
+
+    # ==================================================
+    # Account Settings
+    # ==================================================
+
+    with st.expander("Account Settings"):
+
+        show_change_password(
+            backend_url=backend_url,
+            access_token=access_token,
+        )
 
 
 # ==================================================
@@ -352,6 +370,7 @@ show_authorized_documents(
     backend_url=backend_url,
     access_token=access_token,
 )
+
 
 # ==================================================
 # Administration Interface

@@ -48,7 +48,14 @@ from backend.services.document_access import (
 from backend.services.token_service import (
     revoke_token,
 )
+from backend.schemas.password import (
+    ChangePasswordRequest,
+    ChangePasswordResponse,
+)
 
+from backend.services.password_service import (
+    change_user_password,
+)
 
 # ==================================================
 # Authentication Router
@@ -232,3 +239,35 @@ def logout(
     return {
         "message": "Logout successful."
     }
+
+# ==================================================
+# Change Password
+# ==================================================
+
+@router.post(
+    "/change-password",
+    response_model=ChangePasswordResponse,
+)
+def change_password(
+    request: ChangePasswordRequest,
+    current_user: Annotated[
+        User,
+        Depends(get_current_user),
+    ],
+    db: Annotated[
+        Session,
+        Depends(get_db),
+    ],
+):
+    """Change password for an authenticated user."""
+
+    change_user_password(
+        db=db,
+        user=current_user,
+        current_password=request.current_password,
+        new_password=request.new_password,
+    )
+
+    return ChangePasswordResponse(
+        message="Password changed successfully."
+    )
