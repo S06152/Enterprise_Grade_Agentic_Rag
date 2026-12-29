@@ -81,3 +81,55 @@ def show_authorized_documents(
         st.error(
             "Document service returned an unexpected response."
         )
+
+def verify_employee_document_isolation(
+    backend_url: str,
+    access_token: str,
+) -> None:
+    """
+    Verify that an Employee cannot directly access
+    an Admin-owned document.
+    """
+
+    st.subheader("Document Security Verification")
+
+    if not st.button("Verify Document Isolation"):
+        return
+
+    # Admin-owned test document ID from Neon
+    admin_document_id = (
+        "12c0dc06-7011-4e65-8625-"
+        "cd7a6c26d723"
+    )
+
+    try:
+        response = requests.get(
+            (
+                f"{backend_url}/api/v1/documents/"
+                f"{admin_document_id}"
+            ),
+            headers={
+                "Authorization": f"Bearer {access_token}",
+            },
+            timeout=90,
+        )
+
+        st.write(
+            f"Document Access HTTP Status: "
+            f"{response.status_code}"
+        )
+
+        if response.status_code == 404:
+            st.success(
+                "PASS: Employee cannot access Admin document."
+            )
+        else:
+            st.error(
+                "FAIL: Document isolation check did not "
+                "return HTTP 404."
+            )
+
+    except requests.exceptions.RequestException:
+        st.error(
+            "Unable to complete document isolation verification."
+        )
