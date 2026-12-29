@@ -403,3 +403,57 @@ with st.expander("System Health"):
                     "Database connection failed.",
                 )
             )
+    # ==================================================
+    # Temporary Phase 2.7 Admin RBAC Verification
+    # ==================================================
+
+    if st.button("Verify Admin RBAC"):
+
+        token = st.session_state.get("access_token")
+
+        if not token:
+            st.error("No active JWT found.")
+            st.stop()
+
+        try:
+            with st.spinner("Checking Admin authorization..."):
+
+                response = requests.get(
+                    f"{backend_url}/api/v1/admin/users",
+                    headers={
+                        "Authorization": f"Bearer {token}",
+                    },
+                    timeout=90,
+                )
+
+            st.write(
+                f"Admin API HTTP Status: {response.status_code}"
+            )
+
+            if current_user.get("role") == "Admin":
+
+                if response.status_code == 200:
+                    st.success(
+                        "PASS: Admin can access user management."
+                    )
+                else:
+                    st.error(
+                        "FAIL: Admin access was rejected."
+                    )
+
+            else:
+
+                if response.status_code == 403:
+                    st.success(
+                        "PASS: Employee access correctly denied."
+                    )
+                else:
+                    st.error(
+                        "FAIL: Employee authorization check failed."
+                    )
+
+        except requests.exceptions.RequestException:
+
+            st.error(
+                "Unable to reach the Admin API."
+            )
