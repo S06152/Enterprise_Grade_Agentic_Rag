@@ -7,7 +7,7 @@ from backend.api.v1.auth import router as auth_router
 from backend.api.v1.admin import router as admin_router
 
 from backend.core.config import get_settings
-
+from backend.api.v1.documents import router as documents_router
 
 settings = get_settings()
 
@@ -33,6 +33,7 @@ def create_app() -> FastAPI:
     app.include_router(database_router)
     app.include_router(auth_router)
     app.include_router(admin_router)
+    app.include_router(documents_router)
 
     return app
 
