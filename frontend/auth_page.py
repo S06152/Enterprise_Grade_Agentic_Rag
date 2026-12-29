@@ -19,6 +19,10 @@ PASSWORD_RULES = """
 """
 
 
+# ==================================================
+# Password Validation
+# ==================================================
+
 def validate_password(password: str) -> list[str]:
     """Validate password complexity."""
 
@@ -58,28 +62,218 @@ def validate_password(password: str) -> list[str]:
 
 
 # ==================================================
+# Login Page Styling
+# ==================================================
+
+def apply_auth_styles() -> None:
+    """Apply styling to the authentication page."""
+
+    st.markdown(
+        """
+        <style>
+
+        /* Authentication page background */
+
+        .stApp {
+            background:
+                radial-gradient(
+                    ellipse at 95% 10%,
+                    #d3e6ff 0%,
+                    transparent 42%
+                ),
+                radial-gradient(
+                    ellipse at 0% 90%,
+                    #bddaff 0%,
+                    transparent 42%
+                ),
+                linear-gradient(
+                    135deg,
+                    #f5f9ff 0%,
+                    #e2efff 55%,
+                    #c8e1ff 100%
+                );
+        }
+
+        /* Hide Streamlit default decoration */
+
+        [data-testid="stHeader"] {
+            background: transparent;
+        }
+
+        [data-testid="stSidebar"] {
+            display: none;
+        }
+
+        [data-testid="stMainBlockContainer"] {
+            max-width: 760px;
+            padding-top: 2rem;
+            padding-bottom: 3rem;
+        }
+
+        /* Authentication card */
+
+        .st-key-auth_card {
+            background: #ffffff;
+            border-radius: 18px;
+            padding: 28px 32px 30px;
+            box-shadow:
+                0 14px 35px rgba(24, 85, 165, 0.17);
+            border: 1px solid #e5efff;
+        }
+
+        /* Logo and heading */
+
+        .auth-logo {
+            text-align: center;
+            font-size: 65px;
+            line-height: 1.2;
+            margin-bottom: 4px;
+        }
+
+        .auth-welcome {
+            text-align: center;
+            color: #09245a;
+            font-size: 38px;
+            font-weight: 800;
+            margin-bottom: 12px;
+        }
+
+        .auth-title {
+            background: #deebff;
+            border-radius: 9px;
+            padding: 13px 12px;
+            text-align: center;
+            color: #09245a;
+            font-size: 22px;
+            font-weight: 750;
+            margin-bottom: 18px;
+        }
+
+        .auth-divider {
+            text-align: center;
+            color: #1764d8;
+            font-size: 17px;
+            margin: 6px 0 18px;
+            border-bottom: 1px solid #d2def0;
+            line-height: 0.1em;
+        }
+
+        .auth-divider span {
+            background: white;
+            padding: 0 12px;
+        }
+
+        /* Form labels */
+
+        .st-key-auth_card label {
+            color: #172c52 !important;
+            font-size: 17px !important;
+            font-weight: 650 !important;
+        }
+
+        /* Input fields */
+
+        .st-key-auth_card
+        [data-testid="stTextInput"] input {
+            border-radius: 8px;
+            min-height: 46px;
+            color: #102a56;
+            background: #ffffff;
+        }
+
+        .st-key-auth_card
+        [data-testid="stTextInput"] input::placeholder {
+            color: #8995ad;
+        }
+
+        /* Primary buttons */
+
+        .st-key-auth_card
+        [data-testid="stFormSubmitButton"] button {
+            width: 100%;
+            min-height: 48px;
+            background: #145bd1;
+            color: white;
+            border-radius: 8px;
+            font-size: 19px;
+            font-weight: 700;
+            border: none;
+        }
+
+        .st-key-auth_card
+        [data-testid="stFormSubmitButton"] button:hover {
+            background: #084bb5;
+            color: white;
+        }
+
+        /* Navigation buttons */
+
+        .st-key-auth_card
+        [data-testid="stButton"] button {
+            border: none;
+            background: transparent;
+            color: #1261d7;
+            font-weight: 700;
+        }
+
+        .st-key-auth_card
+        [data-testid="stButton"] button:hover {
+            color: #0648a7;
+            background: #eef5ff;
+        }
+
+        .auth-footer {
+            text-align: center;
+            color: #415170;
+            font-size: 14px;
+        }
+
+        @media (max-width: 640px) {
+
+            .st-key-auth_card {
+                padding: 18px 15px;
+            }
+
+            .auth-welcome {
+                font-size: 30px;
+            }
+
+            .auth-title {
+                font-size: 17px;
+            }
+        }
+
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+# ==================================================
 # Login
 # ==================================================
 
 def show_login(backend_url: str) -> None:
-
-    st.subheader("Login")
+    """Display the login form."""
 
     with st.form("login_form"):
 
         email = st.text_input(
-            "Email",
+            "Email Address",
+            placeholder="Enter your email address",
             key="login_email",
         )
 
         password = st.text_input(
             "Password",
             type="password",
+            placeholder="Enter your password",
             key="login_password",
         )
 
         submitted = st.form_submit_button(
-            "Login"
+            "Log In  →",
+            use_container_width=True,
         )
 
     if not submitted:
@@ -105,6 +299,7 @@ def show_login(backend_url: str) -> None:
 
             try:
                 data = response.json()
+
             except ValueError:
                 st.error(
                     "Login API returned invalid JSON."
@@ -113,10 +308,12 @@ def show_login(backend_url: str) -> None:
 
             access_token = data.get("access_token")
 
-            if not isinstance(access_token, str) or not access_token:
+            if (
+                not isinstance(access_token, str)
+                or not access_token
+            ):
                 st.error(
-                    "Login API did not return an access token. "
-                    "Check the backend login implementation."
+                    "Login API did not return an access token."
                 )
                 return
 
@@ -129,13 +326,12 @@ def show_login(backend_url: str) -> None:
 
         elif response.status_code == 422:
             st.error(
-                "Please enter a valid email address and password."
+                "Please enter a valid email and password."
             )
 
         elif response.status_code == 404:
             st.error(
-                "Login endpoint not found. "
-                "Check the FastAPI router."
+                "Login endpoint was not found."
             )
 
         elif response.status_code == 503:
@@ -145,8 +341,7 @@ def show_login(backend_url: str) -> None:
 
         else:
             st.error(
-                f"Login failed. Backend returned HTTP "
-                f"{response.status_code}."
+                f"Login failed. HTTP {response.status_code}."
             )
 
     except requests.exceptions.Timeout:
@@ -166,32 +361,35 @@ def show_login(backend_url: str) -> None:
 # ==================================================
 
 def show_registration(backend_url: str) -> None:
-
-    st.subheader("Create Account")
+    """Display the registration form."""
 
     st.markdown(PASSWORD_RULES)
 
     with st.form("register_form"):
 
         email = st.text_input(
-            "Email",
+            "Email Address",
+            placeholder="Enter your email address",
             key="register_email",
         )
 
         password = st.text_input(
             "Password",
             type="password",
+            placeholder="Create a password",
             key="register_password",
         )
 
         confirm_password = st.text_input(
             "Confirm Password",
             type="password",
+            placeholder="Confirm your password",
             key="confirm_password",
         )
 
         submitted = st.form_submit_button(
-            "Register"
+            "Create Account",
+            use_container_width=True,
         )
 
     if not submitted:
@@ -208,8 +406,10 @@ def show_registration(backend_url: str) -> None:
     password_errors = validate_password(password)
 
     if password_errors:
+
         for error in password_errors:
             st.error(error)
+
         return
 
     try:
@@ -228,11 +428,12 @@ def show_registration(backend_url: str) -> None:
 
             st.success(
                 "Registration successful. "
-                "Your account has been assigned the Employee role."
+                "Your account has been assigned "
+                "the Employee role."
             )
 
             st.info(
-                "Select the Login tab to sign in."
+                "Select Back to Login to sign in."
             )
 
         elif response.status_code == 409:
@@ -244,7 +445,7 @@ def show_registration(backend_url: str) -> None:
         elif response.status_code == 422:
             st.error(
                 "Registration details are invalid. "
-                "Check the email and password requirements."
+                "Check the password requirements."
             )
 
         elif response.status_code == 503:
@@ -254,14 +455,12 @@ def show_registration(backend_url: str) -> None:
 
         else:
             st.error(
-                f"Registration failed. Backend returned HTTP "
-                f"{response.status_code}."
+                "Registration failed. "
+                f"HTTP {response.status_code}."
             )
 
     except requests.exceptions.Timeout:
-        st.error(
-            "Registration request timed out."
-        )
+        st.error("Registration request timed out.")
 
     except requests.exceptions.RequestException:
         st.error(
@@ -270,94 +469,13 @@ def show_registration(backend_url: str) -> None:
 
 
 # ==================================================
-# Forgot Password
+# Authentication Navigation
 # ==================================================
 
-def show_forgot_password(backend_url: str) -> None:
+def set_auth_view(view: str) -> None:
+    """Switch between login and registration."""
 
-    st.subheader("Forgot Password")
-
-    st.write(
-        "Enter your registered email address to request "
-        "password-reset instructions."
-    )
-
-    with st.form("forgot_password_form"):
-
-        email = st.text_input(
-            "Registered email address",
-            key="reset_email",
-        )
-
-        submitted = st.form_submit_button(
-            "Send Reset Link"
-        )
-
-    if not submitted:
-        return
-
-    if not email.strip():
-        st.error("Email address is required.")
-        return
-
-    try:
-        with st.spinner("Processing request..."):
-
-            response = requests.post(
-                f"{backend_url}/api/v1/auth/forgot-password",
-                json={
-                    "email": email.strip(),
-                },
-                timeout=30,
-            )
-
-        if response.status_code in (200, 202):
-
-            st.info(
-                "If the account exists, password-reset "
-                "instructions will be sent."
-            )
-
-        elif response.status_code == 404:
-
-            st.error(
-                "Forgot Password is not yet available. "
-                "The backend endpoint has not been implemented."
-            )
-
-        elif response.status_code == 422:
-
-            st.error(
-                "Please enter a valid email address."
-            )
-
-        elif response.status_code == 429:
-
-            st.warning(
-                "Too many requests. Please try again later."
-            )
-
-        elif response.status_code == 503:
-
-            st.error(
-                "Password-reset service is temporarily unavailable."
-            )
-
-        else:
-
-            st.error(
-                "Unable to process the password-reset request."
-            )
-
-    except requests.exceptions.Timeout:
-        st.error(
-            "Password-reset request timed out."
-        )
-
-    except requests.exceptions.RequestException:
-        st.error(
-            "Unable to communicate with the backend."
-        )
+    st.session_state["auth_view"] = view
 
 
 # ==================================================
@@ -365,27 +483,91 @@ def show_forgot_password(backend_url: str) -> None:
 # ==================================================
 
 def show_auth_page(backend_url: str) -> None:
-    """Display Login, Register, and Forgot Password tabs."""
+    """Display the styled authentication interface."""
 
-    st.title("Agentic RAG Platform")
+    apply_auth_styles()
 
-    st.caption(
-        "Secure Login and Registration"
-    )
+    if "auth_view" not in st.session_state:
+        st.session_state["auth_view"] = "login"
 
-    tab_login, tab_register, tab_reset = st.tabs(
-        [
-            "Login",
-            "Register",
-            "Forgot Password",
-        ]
-    )
+    view = st.session_state["auth_view"]
 
-    with tab_login:
-        show_login(backend_url)
+    with st.container(key="auth_card"):
 
-    with tab_register:
-        show_registration(backend_url)
+        st.markdown(
+            '<div class="auth-logo">📄🔎</div>',
+            unsafe_allow_html=True,
+        )
 
-    with tab_reset:
-        show_forgot_password(backend_url)
+        if view == "login":
+
+            st.markdown(
+                '<div class="auth-welcome">Welcome</div>',
+                unsafe_allow_html=True,
+            )
+
+        else:
+
+            st.markdown(
+                '<div class="auth-welcome">Sign Up</div>',
+                unsafe_allow_html=True,
+            )
+
+        st.markdown(
+            """
+            <div class="auth-title">
+                Enterprise Grade Agentic RAG
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        st.markdown(
+            """
+            <div class="auth-divider">
+                <span>◆</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        if view == "login":
+
+            show_login(backend_url)
+
+            st.button(
+                "Forgot Password?",
+                key="forgot_password_disabled",
+                disabled=True,
+                help="Password reset is not available yet.",
+            )
+
+            st.divider()
+
+            col1, col2 = st.columns([2, 1])
+
+            with col1:
+                st.markdown(
+                    "Don't have an account?"
+                )
+
+            with col2:
+                st.button(
+                    "Sign Up",
+                    key="signup_navigation",
+                    on_click=set_auth_view,
+                    args=("register",),
+                )
+
+        else:
+
+            show_registration(backend_url)
+
+            st.divider()
+
+            st.button(
+                "← Back to Login",
+                key="login_navigation",
+                on_click=set_auth_view,
+                args=("login",),
+            )
