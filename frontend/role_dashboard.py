@@ -5,10 +5,11 @@ Enterprise Grade Agentic RAG Platform.
 
 Features:
 - Role-based dashboard navigation
-- Compact dashboard layout
-- Disabled navigation for unimplemented features
-- Existing RBAC document integration
-- Profile and password management
+- Compact responsive layout
+- Disabled navigation for unfinished features
+- RBAC document integration
+- User profile
+- Change password
 - Secure logout callback
 - Admin system health monitoring
 """
@@ -25,14 +26,8 @@ from rbac_page import show_authorized_documents
 
 
 # ============================================================
-# Feature Configuration
+# FEATURE CONFIGURATION
 # ============================================================
-
-# Enable features only after implementation and verification.
-#
-# IMPORTANT:
-# These flags control frontend visibility/interactivity.
-# FastAPI must continue enforcing authentication and RBAC.
 
 FEATURES = {
     "dashboard": True,
@@ -40,8 +35,9 @@ FEATURES = {
     "my_profile": True,
     "change_password": True,
     "logout": True,
+    "system_health": True,
 
-    # Not yet verified as fully operational
+    # Disabled until implementation and verification
     "new_chat": False,
     "chat_history": False,
     "upload_documents": False,
@@ -51,13 +47,12 @@ FEATURES = {
     "rag_evaluation": False,
     "monitoring": False,
     "agent_traces": False,
-    "system_health": True,
     "settings": False,
 }
 
 
 # ============================================================
-# Navigation Definitions
+# NAVIGATION DEFINITIONS
 # ============================================================
 
 COMMON_WORKSPACE = [
@@ -88,25 +83,24 @@ ACCOUNT = [
 
 
 # ============================================================
-# Helper Functions
+# HELPERS
 # ============================================================
 
 def safe(value) -> str:
-    """Escape dynamic values used inside HTML."""
     return html.escape(str(value))
 
 
 def get_navigation_key(current_user: dict) -> str:
-    """Create user-specific navigation session key."""
-
     return (
         f"dashboard_navigation_"
         f"{current_user.get('id', 'unknown')}"
     )
 
 
-def navigate(page: str, current_user: dict) -> None:
-    """Navigate to an enabled dashboard page."""
+def navigate(
+    page: str,
+    current_user: dict,
+) -> None:
 
     if not FEATURES.get(page, False):
         return
@@ -122,7 +116,6 @@ def render_disabled_card(
     title: str,
     description: str,
 ) -> None:
-    """Render a disabled dashboard component."""
 
     st.html(
         f"""
@@ -144,7 +137,6 @@ def render_metric(
     value: str,
     icon: str,
 ) -> None:
-    """Render a dashboard metric card."""
 
     st.html(
         f"""
@@ -165,7 +157,6 @@ def health_request(
     backend_url: str,
     endpoint: str,
 ):
-    """Retrieve health information from FastAPI."""
 
     try:
         response = requests.get(
@@ -190,7 +181,7 @@ def health_request(
 
 
 # ============================================================
-# Sidebar Navigation
+# SIDEBAR
 # ============================================================
 
 def navigation_button(
@@ -198,7 +189,6 @@ def navigation_button(
     feature: str,
     current_user: dict,
 ) -> None:
-    """Render enabled or disabled navigation button."""
 
     enabled = FEATURES.get(feature, False)
 
@@ -225,7 +215,6 @@ def show_sidebar(
     current_user: dict,
     logout_callback: Callable[[], None],
 ) -> str:
-    """Display role-specific sidebar navigation."""
 
     role = current_user.get("role")
 
@@ -235,10 +224,6 @@ def show_sidebar(
         st.session_state[navigation_key] = "dashboard"
 
     with st.sidebar:
-
-        # ----------------------------------------------------
-        # Branding
-        # ----------------------------------------------------
 
         st.html(
             """
@@ -259,19 +244,11 @@ def show_sidebar(
 
         st.divider()
 
-        # ----------------------------------------------------
-        # Dashboard
-        # ----------------------------------------------------
-
         navigation_button(
             "🏠 Dashboard",
             "dashboard",
             current_user,
         )
-
-        # ----------------------------------------------------
-        # AI Workspace
-        # ----------------------------------------------------
 
         st.markdown("**AI Workspace**")
 
@@ -281,10 +258,6 @@ def show_sidebar(
                 feature,
                 current_user,
             )
-
-        # ----------------------------------------------------
-        # Admin-Only Navigation
-        # ----------------------------------------------------
 
         if role == "Admin":
 
@@ -306,10 +279,6 @@ def show_sidebar(
                     current_user,
                 )
 
-        # ----------------------------------------------------
-        # Account
-        # ----------------------------------------------------
-
         st.divider()
 
         st.markdown("**Settings**")
@@ -321,10 +290,6 @@ def show_sidebar(
                 current_user,
             )
 
-        # ----------------------------------------------------
-        # Logout
-        # ----------------------------------------------------
-
         if st.button(
             "🚪 Logout",
             key="sidebar_logout",
@@ -333,10 +298,6 @@ def show_sidebar(
             logout_callback()
 
         st.divider()
-
-        # ----------------------------------------------------
-        # Profile Summary
-        # ----------------------------------------------------
 
         email = safe(
             current_user.get("email", "Unknown")
@@ -360,11 +321,12 @@ def show_sidebar(
 
 
 # ============================================================
-# Welcome Banner
+# WELCOME BANNER
 # ============================================================
 
-def show_welcome_banner(role: str) -> None:
-    """Display compact dashboard welcome banner."""
+def show_welcome_banner(
+    role: str,
+) -> None:
 
     role_description = (
         "Admin Dashboard"
@@ -398,11 +360,12 @@ def show_welcome_banner(role: str) -> None:
 
 
 # ============================================================
-# AI Workspace Preview
+# AI WORKSPACE PREVIEW
 # ============================================================
 
-def show_ai_workspace_preview() -> None:
-    """Show disabled AI workspace controls."""
+def show_ai_workspace_preview(
+    role: str,
+) -> None:
 
     st.html(
         """
@@ -446,10 +409,14 @@ def show_ai_workspace_preview() -> None:
             key="dashboard_send",
         )
 
+    question_height = (
+        90 if role == "Admin" else 220
+    )
+
     st.text_area(
         "Your Question",
         placeholder="Type your question here...",
-        height=55,
+        height=question_height,
         disabled=True,
         key="dashboard_question",
         label_visibility="collapsed",
@@ -461,13 +428,12 @@ def show_ai_workspace_preview() -> None:
 
 
 # ============================================================
-# Admin KPI Cards
+# ADMIN KPI CARDS
 # ============================================================
 
 def show_admin_metrics(
     backend_url: str,
 ) -> None:
-    """Display Admin KPI cards."""
 
     backend = health_request(
         backend_url,
@@ -511,13 +477,12 @@ def show_admin_metrics(
 
 
 # ============================================================
-# Admin Quick Links
+# ADMIN QUICK LINKS
 # ============================================================
 
 def show_admin_quick_links(
     current_user: dict,
 ) -> None:
-    """Display compact Admin quick links."""
 
     st.html(
         """
@@ -564,13 +529,12 @@ def show_admin_quick_links(
 
 
 # ============================================================
-# System Health
+# SYSTEM HEALTH
 # ============================================================
 
 def show_system_health(
     backend_url: str,
 ) -> None:
-    """Display verified backend/database health."""
 
     st.html(
         """
@@ -630,11 +594,10 @@ def show_system_health(
 
 
 # ============================================================
-# Admin Lower Panels
+# ADMIN LOWER PANELS
 # ============================================================
 
 def show_admin_lower_panels() -> None:
-    """Display disabled analytics panels."""
 
     col1, col2, col3 = st.columns(3)
 
@@ -685,14 +648,13 @@ def show_admin_lower_panels() -> None:
 
 
 # ============================================================
-# Admin Dashboard
+# ADMIN DASHBOARD
 # ============================================================
 
 def show_admin_home(
     backend_url: str,
     current_user: dict,
 ) -> None:
-    """Display compact Admin dashboard."""
 
     show_welcome_banner("Admin")
 
@@ -706,40 +668,37 @@ def show_admin_home(
     with left:
 
         with st.container(border=True):
-            show_ai_workspace_preview()
+            show_ai_workspace_preview("Admin")
 
     with right:
 
         with st.container(border=True):
             show_admin_quick_links(current_user)
 
-        with st.container(border=True):
             show_system_health(backend_url)
 
     show_admin_lower_panels()
 
 
 # ============================================================
-# Employee Dashboard
+# EMPLOYEE DASHBOARD
 # ============================================================
 
 def show_employee_home() -> None:
-    """Display compact Employee dashboard."""
 
     show_welcome_banner("Employee")
 
     with st.container(border=True):
-        show_ai_workspace_preview()
+        show_ai_workspace_preview("Employee")
 
 
 # ============================================================
-# My Profile
+# MY PROFILE
 # ============================================================
 
 def show_profile(
     current_user: dict,
 ) -> None:
-    """Display authenticated user information."""
 
     st.subheader("👤 My Profile")
 
@@ -771,7 +730,7 @@ def show_profile(
 
 
 # ============================================================
-# Main Role Dashboard
+# MAIN ROLE DASHBOARD
 # ============================================================
 
 def show_role_dashboard(
@@ -780,7 +739,6 @@ def show_role_dashboard(
     current_user: dict,
     logout_callback: Callable[[], None],
 ) -> None:
-    """Render Admin or Employee dashboard."""
 
     role = current_user.get("role")
 
