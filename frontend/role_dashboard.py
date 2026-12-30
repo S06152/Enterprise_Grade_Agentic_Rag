@@ -431,94 +431,104 @@ def show_ai_workspace_preview(
 # ADMIN KPI CARDS
 # ============================================================
 
-def show_admin_metrics(
-    backend_url: str,
-) -> None:
-
-    backend = health_request(
-        backend_url,
-        "/health",
-    )
-
-    backend_online = bool(
-        backend
-        and backend.get("status") in ("healthy", "ok")
-    )
-
-    col1, col2, col3, col4 = st.columns(4)
-
-    with col1:
-        render_metric(
-            "Total Documents",
-            "Not available",
-            "📄",
-        )
-
-    with col2:
-        render_metric(
-            "Indexed Documents",
-            "Not available",
-            "✅",
-        )
-
-    with col3:
-        render_metric(
-            "AI Responses",
-            "Not available",
-            "⚡",
-        )
-
-    with col4:
-        render_metric(
-            "FastAPI Health",
-            "Online" if backend_online else "Unavailable",
-            "🛡️",
-        )
+def apply_admin_home_styles() -> None:
+    """Apply styles exclusive to the Admin dashboard home page."""
+    st.html("""
+    <style>
+    .admin-topbar{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin:-4px 0 7px;color:#17386e;font-size:11px}
+    .admin-status{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:18px;background:#dcf8ec;color:#087a4b;font-weight:750}
+    .admin-dot{width:7px;height:7px;border-radius:50%;background:#16a66a;display:inline-block}
+    .admin-welcome{display:flex;align-items:center;gap:16px;min-height:104px;padding:13px 20px;margin-bottom:8px;border:1px solid #b9d5ff;border-radius:13px;background:linear-gradient(110deg,#d8eaff 0%,#a9ceff 48%,#3988f4 100%);box-shadow:0 2px 7px rgba(28,83,157,.07)}
+    .admin-robot{flex:0 0 76px;text-align:center;font-size:59px;line-height:1}
+    .admin-welcome-title{color:#071e5c;font-size:clamp(17px,1.6vw,23px);font-weight:850;line-height:1.2}
+    .admin-welcome-subtitle{color:#173c7a;font-size:12px;margin-top:6px}
+    .admin-role-chip{margin-left:auto;min-width:165px;max-width:205px;padding:10px 13px;border:1px solid rgba(255,255,255,.75);border-radius:10px;background:rgba(255,255,255,.84);color:#0b2864}
+    .admin-role-chip strong{display:block;font-size:13px;margin-bottom:4px}
+    .admin-role-chip span{font-size:10px;line-height:1.3}
+    .admin-kpi{min-height:72px;padding:10px 12px;border:1px solid #d8e5f7;border-radius:10px;background:#fff;box-shadow:0 2px 7px rgba(24,67,126,.055)}
+    .admin-kpi-label{color:#52688d;font-size:11px;font-weight:650}
+    .admin-kpi-value{color:#09245d;font-size:18px;font-weight:850;margin-top:7px}
+    .admin-heading{color:#09245d;font-size:14px;font-weight:800;margin:0 0 8px}
+    .admin-mini{border:1px solid #dce7f7;border-radius:8px;background:#f9fbff;padding:8px;min-height:45px}
+    .admin-mini-title{color:#334d78;font-size:10px;font-weight:750}
+    .admin-mini-desc{color:#7a8ba8;font-size:9px;margin-top:3px}
+    .admin-health{border:1px solid #d9eee5;border-radius:8px;background:#f0fbf6;padding:8px 3px;text-align:center;color:#08764b;font-size:10px;font-weight:750}
+    .admin-health small{display:block;color:#527967;font-size:9px;margin-top:3px}
+    .admin-suggestion{border:1px solid #d7e5fb;border-radius:18px;background:#edf4ff;color:#16458e;text-align:center;padding:6px 5px;font-size:9px;font-weight:650}
+    @media(max-width:900px){.admin-robot{flex-basis:48px;font-size:40px}.admin-role-chip{display:none}.admin-welcome{padding:11px;gap:9px}}
+    </style>
+    """)
 
 
-# ============================================================
-# ADMIN QUICK LINKS
-# ============================================================
+def show_admin_topbar(backend_url: str) -> None:
+    """Show system status based on the live backend health endpoint."""
+    backend = health_request(backend_url, "/health")
+    online = bool(backend and backend.get("status") in ("healthy", "ok"))
+    label = "System Online" if online else "System Check Required"
+    st.html(f"""
+    <div class="admin-topbar">
+      <span class="admin-status"><span class="admin-dot"></span>{safe(label)}</span>
+      <span>♧</span><span>👤</span>
+    </div>
+    """)
 
-def show_admin_quick_links(
-    current_user: dict,
-) -> None:
 
-    st.html(
-        """
-        <div class="rag-section-title">
-            ⚡ Quick Links
-        </div>
-        """
-    )
+def show_admin_welcome_banner() -> None:
+    """Render the reference-style Admin welcome banner."""
+    st.html("""
+    <div class="admin-welcome">
+      <div class="admin-robot">🤖</div>
+      <div>
+        <div class="admin-welcome-title">Welcome to Enterprise Grade Agentic RAG</div>
+        <div class="admin-welcome-subtitle">Ask questions, explore documents and get intelligent answers.</div>
+      </div>
+      <div class="admin-role-chip">
+        <strong>🛡️ Admin Dashboard</strong>
+        <span>Manage the platform and monitor system performance.</span>
+      </div>
+    </div>
+    """)
 
-    links = [
-        ("👥 Users", "user_management"),
-        ("🛡️ Roles", "permissions"),
-        ("📋 Audit Logs", "audit_logs"),
-        ("📊 Monitoring", "monitoring"),
-        ("📈 Evaluation", "rag_evaluation"),
-        ("⚙️ Settings", "settings"),
+
+def show_admin_metrics(backend_url: str) -> None:
+    """Show known health status; document and response counts remain unavailable."""
+    backend = health_request(backend_url, "/health")
+    database = health_request(backend_url, "/api/v1/database/health")
+    backend_ok = bool(backend and backend.get("status") in ("healthy", "ok"))
+    database_ok = bool(database and database.get("connected") is True)
+    cards = [
+        ("📄", "Total Documents", "Not available"),
+        ("✅", "Indexed Documents", "Not available"),
+        ("⚡", "AI Responses", "Not available"),
+        ("🛡️", "System Health", "System Healthy" if backend_ok and database_ok else "Check Required"),
     ]
+    columns = st.columns(4, gap="small")
+    for column, (icon, title, value) in zip(columns, cards):
+        with column:
+            st.html(f"""
+            <div class="admin-kpi">
+              <div class="admin-kpi-label">{safe(icon)} {safe(title)}</div>
+              <div class="admin-kpi-value">{safe(value)}</div>
+            </div>
+            """)
 
+
+def show_admin_quick_links(current_user: dict) -> None:
+    """Show admin shortcuts while keeping unfinished features disabled."""
+    st.html('<div class="admin-heading">⚡ Quick Links</div>')
+    links = [
+        ("👥 Manage Users", "user_management"),
+        ("🛡️ Manage Roles", "permissions"),
+        ("📋 View Audit Logs", "audit_logs"),
+        ("📊 System Monitoring", "monitoring"),
+        ("📈 RAG Evaluation", "rag_evaluation"),
+        ("⚙️ Configure Settings", "settings"),
+    ]
     for index in range(0, len(links), 3):
-
-        columns = st.columns(
-            3,
-            gap="small",
-        )
-
-        for column, item in zip(
-            columns,
-            links[index:index + 3],
-        ):
-
-            label, feature = item
-
+        columns = st.columns(3, gap="small")
+        for column, (label, feature) in zip(columns, links[index:index + 3]):
             enabled = FEATURES.get(feature, False)
-
             with column:
-
                 if st.button(
                     label if enabled else f"{label} 🔒",
                     key=f"quick_{feature}",
@@ -528,153 +538,84 @@ def show_admin_quick_links(
                     navigate(feature, current_user)
 
 
-# ============================================================
-# SYSTEM HEALTH
-# ============================================================
+def show_system_health(backend_url: str) -> None:
+    """Show live FastAPI/PostgreSQL status and mark unmonitored services."""
+    backend = health_request(backend_url, "/health")
+    database = health_request(backend_url, "/api/v1/database/health")
+    backend_ok = bool(backend and backend.get("status") in ("healthy", "ok"))
+    database_ok = bool(database and database.get("connected") is True)
+    st.html('<div class="admin-heading">🛡️ System Health Overview</div>')
+    columns = st.columns(4, gap="small")
+    services = [
+        ("FastAPI", "Online" if backend_ok else "Unavailable", backend_ok),
+        ("PostgreSQL", "Online" if database_ok else "Unverified", database_ok),
+        ("Vector DB", "Not monitored", False),
+        ("Redis", "Not monitored", False),
+    ]
+    for column, (name, state, live) in zip(columns, services):
+        with column:
+            if live:
+                st.html(f'<div class="admin-health">● {safe(name)}<small>{safe(state)}</small></div>')
+            else:
+                st.html(f'<div class="admin-mini"><div class="admin-mini-title">🔒 {safe(name)}</div><div class="admin-mini-desc">{safe(state)}</div></div>')
 
-def show_system_health(
-    backend_url: str,
-) -> None:
-
-    st.html(
-        """
-        <div class="rag-section-title">
-            🛡️ System Health
-        </div>
-        """
-    )
-
-    backend = health_request(
-        backend_url,
-        "/health",
-    )
-
-    database = health_request(
-        backend_url,
-        "/api/v1/database/health",
-    )
-
-    backend_ok = bool(
-        backend
-        and backend.get("status") in ("healthy", "ok")
-    )
-
-    database_ok = bool(
-        database
-        and database.get("connected") is True
-    )
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        if backend_ok:
-            st.success("FastAPI Online")
-        else:
-            st.error("FastAPI Unavailable")
-
-    with col2:
-        if database_ok:
-            st.success("PostgreSQL Online")
-        else:
-            st.warning("Database Unverified")
-
-    col3, col4 = st.columns(2)
-
-    with col3:
-        render_disabled_card(
-            "Vector DB",
-            "Monitoring not enabled",
-        )
-
-    with col4:
-        render_disabled_card(
-            "Redis",
-            "Monitoring not enabled",
-        )
-
-
-# ============================================================
-# ADMIN LOWER PANELS
-# ============================================================
 
 def show_admin_lower_panels() -> None:
+    """Display disabled reporting panels until their backend features exist."""
+    panels = [
+        ("👥 Recent Users", "User activity reporting is not enabled."),
+        ("📊 RAG Evaluation Metrics", "Evaluation metrics are not enabled."),
+        ("🕘 Recent Activity", "Activity reporting is not enabled."),
+    ]
+    columns = st.columns(3, gap="small")
+    for column, (heading, description) in zip(columns, panels):
+        with column:
+            with st.container(border=True):
+                st.html(f'<div class="admin-heading">{safe(heading)}</div>')
+                st.html(f'<div class="admin-mini"><div class="admin-mini-title">🔒 Not available yet</div><div class="admin-mini-desc">{safe(description)}</div></div>')
 
-    col1, col2, col3 = st.columns(3)
 
+def show_admin_ai_workspace() -> None:
+    """Show the disabled AI workspace preview without changing chat implementation."""
+    st.html('<div class="admin-heading">💬 Ask a question about your documents...</div>')
+    col1, col2, col3 = st.columns([3, 1, 1], gap="small")
     with col1:
-
-        st.html(
-            """
-            <div class="rag-section-title">
-                👥 Recent Users
-            </div>
-            """
+        st.selectbox(
+            "Document Collection", ["All Collections"],
+            disabled=True, key="admin_dashboard_collection",
+            label_visibility="collapsed",
         )
-
-        render_disabled_card(
-            "Recent Users",
-            "User activity reporting is not enabled.",
-        )
-
     with col2:
-
-        st.html(
-            """
-            <div class="rag-section-title">
-                📊 RAG Evaluation Metrics
-            </div>
-            """
-        )
-
-        render_disabled_card(
-            "Evaluation Metrics",
-            "Evaluation metrics are not enabled.",
-        )
-
+        st.button("📎 Attach File", disabled=True, use_container_width=True, key="admin_dashboard_attach")
     with col3:
-
-        st.html(
-            """
-            <div class="rag-section-title">
-                🕘 Recent Activity
-            </div>
-            """
-        )
-
-        render_disabled_card(
-            "Recent Activity",
-            "Activity reporting is not enabled.",
-        )
+        st.button("➤ Send", disabled=True, use_container_width=True, type="primary", key="admin_dashboard_send")
+    st.text_area(
+        "Your Question", placeholder="Type your question here...",
+        height=75, disabled=True, key="admin_dashboard_question",
+        label_visibility="collapsed",
+    )
+    prompt_columns = st.columns(4, gap="small")
+    prompts = ["💡 Try asking:", "Summarize company policy", "Find HR guidelines", "What is our leave policy?"]
+    for column, prompt in zip(prompt_columns, prompts):
+        with column:
+            st.html(f'<div class="admin-suggestion">{safe(prompt)}</div>')
 
 
-# ============================================================
-# ADMIN DASHBOARD
-# ============================================================
-
-def show_admin_home(
-    backend_url: str,
-    current_user: dict,
-) -> None:
-
-    show_welcome_banner("Admin")
-
+def show_admin_home(backend_url: str, current_user: dict) -> None:
+    """Display the Admin home page in the approved reference layout."""
+    apply_admin_home_styles()
+    show_admin_topbar(backend_url)
+    show_admin_welcome_banner()
     show_admin_metrics(backend_url)
 
-    left, right = st.columns(
-        [2, 1],
-        gap="small",
-    )
-
+    left, right = st.columns([2.05, 1], gap="small")
     with left:
-
         with st.container(border=True):
-            show_ai_workspace_preview("Admin")
-
+            show_admin_ai_workspace()
     with right:
-
         with st.container(border=True):
             show_admin_quick_links(current_user)
-
+            st.divider()
             show_system_health(backend_url)
 
     show_admin_lower_panels()
