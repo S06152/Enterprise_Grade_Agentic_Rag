@@ -4,242 +4,51 @@ import requests
 import streamlit as st
 
 from auth_page import show_auth_page
-from change_password import show_change_password
-from admin_dashboard import show_admin_dashboard
-from employee_dashboard import show_employee_dashboard
+from role_dashboard import show_role_dashboard
 
 
-# ==================================================
-# Streamlit Page Configuration
-# ==================================================
+# ============================================================
+# Streamlit Configuration
+# ============================================================
 
 st.set_page_config(
-    page_title="Agentic RAG Platform",
-    page_icon="📚",
+    page_title="Enterprise Grade Agentic RAG",
+    page_icon="🤖",
     layout="wide",
+    initial_sidebar_state="expanded",
 )
 
 
-# ==================================================
+# ============================================================
 # Backend Configuration
-# ==================================================
+# ============================================================
 
-def get_backend_url() -> str:
-    """Retrieve the FastAPI backend URL."""
+def get_backend_url():
 
-    configured_url = st.secrets.get(
+    backend_url = st.secrets.get(
         "BACKEND_URL",
         os.getenv("BACKEND_URL", ""),
     )
 
-    return str(configured_url).rstrip("/")
+    return str(backend_url).rstrip("/")
 
 
-# ==================================================
-# Backend Health Check
-# ==================================================
+# ============================================================
+# Clear Local Session
+# ============================================================
 
-def check_backend_health() -> dict:
-    """Check FastAPI backend connectivity."""
-
-    backend_url = get_backend_url()
-
-    if not backend_url:
-        return {
-            "status": "not_configured",
-            "message": "BACKEND_URL is not configured.",
-        }
-
-    try:
-        response = requests.get(
-            f"{backend_url}/health",
-            timeout=90,
-        )
-
-        response.raise_for_status()
-
-        return response.json()
-
-    except requests.exceptions.Timeout:
-        return {
-            "status": "error",
-            "message": (
-                "Backend request timed out. "
-                "Render may still be starting."
-            ),
-        }
-
-    except requests.exceptions.HTTPError as exc:
-        return {
-            "status": "error",
-            "message": (
-                f"Backend returned HTTP "
-                f"{exc.response.status_code}."
-            ),
-        }
-
-    except requests.exceptions.ConnectionError:
-        return {
-            "status": "error",
-            "message": (
-                "Unable to connect to FastAPI. "
-                "Check Render deployment status."
-            ),
-        }
-
-    except requests.exceptions.RequestException:
-        return {
-            "status": "error",
-            "message": "Backend request failed.",
-        }
-
-    except ValueError:
-        return {
-            "status": "error",
-            "message": "Backend returned invalid JSON.",
-        }
-
-
-# ==================================================
-# Database Health Check
-# ==================================================
-
-def check_database_health() -> dict:
-    """Check PostgreSQL connectivity through FastAPI."""
-
-    backend_url = get_backend_url()
-
-    if not backend_url:
-        return {
-            "status": "not_configured",
-            "message": "BACKEND_URL is not configured.",
-        }
-
-    try:
-        response = requests.get(
-            f"{backend_url}/api/v1/database/health",
-            timeout=90,
-        )
-
-        response.raise_for_status()
-
-        return response.json()
-
-    except requests.exceptions.Timeout:
-        return {
-            "status": "error",
-            "message": (
-                "Database health request timed out. "
-                "Check Render and PostgreSQL availability."
-            ),
-        }
-
-    except requests.exceptions.HTTPError as exc:
-        status_code = exc.response.status_code
-
-        if status_code == 503:
-            message = (
-                "PostgreSQL is unavailable. "
-                "Check DATABASE_URL and database connectivity."
-            )
-
-        elif status_code == 404:
-            message = (
-                "Database health endpoint was not found. "
-                "Verify the database router is registered."
-            )
-
-        else:
-            message = (
-                f"Database health API returned HTTP "
-                f"{status_code}."
-            )
-
-        return {
-            "status": "error",
-            "message": message,
-        }
-
-    except requests.exceptions.ConnectionError:
-        return {
-            "status": "error",
-            "message": (
-                "Unable to connect to the FastAPI backend."
-            ),
-        }
-
-    except requests.exceptions.RequestException:
-        return {
-            "status": "error",
-            "message": "Database health request failed.",
-        }
-
-    except ValueError:
-        return {
-            "status": "error",
-            "message": "Database health API returned invalid JSON.",
-        }
-
-
-# ==================================================
-# Secure Logout
-# ==================================================
-
-def logout_user(
-    backend_url: str,
-    access_token: str,
-) -> None:
-    """Revoke JWT and clear Streamlit authentication state."""
-
-    try:
-        with st.spinner("Logging out..."):
-
-            response = requests.post(
-                f"{backend_url}/api/v1/auth/logout",
-                headers={
-                    "Authorization": f"Bearer {access_token}",
-                },
-                timeout=30,
-            )
-
-        if response.status_code not in (
-            200,
-            204,
-            401,
-        ):
-
-            st.error(
-                "Logout could not be confirmed. "
-                f"HTTP {response.status_code}."
-            )
-
-            return
-
-    except requests.exceptions.Timeout:
-        st.error(
-            "Logout request timed out. Please retry."
-        )
-        return
-
-    except requests.exceptions.RequestException:
-        st.error(
-            "Unable to reach the logout service. "
-            "Please retry."
-        )
-        return
-
-    # ==================================================
-    # Clear Authentication State
-    # ==================================================
+def clear_session():
 
     st.session_state.pop(
         "access_token",
         None,
     )
 
-    # ==================================================
-    # Clear Role-Based Navigation State
-    # ==================================================
+    # Remove role-specific navigation state.
+    for key in list(st.session_state.keys()):
+
+        if key.startswith("dashboard_navigation_"):
+            st.session_state.pop(key, None)
 
     st.session_state.pop(
         "admin_navigation",
@@ -253,260 +62,175 @@ def logout_user(
 
     st.session_state["auth_view"] = "login"
 
+
+# ============================================================
+# Secure Logout
+# ============================================================
+
+def logout_user(
+    backend_url,
+    access_token,
+):
+
+    try:
+        response = requests.post(
+            f"{backend_url}/api/v1/auth/logout",
+            headers={
+                "Authorization": f"Bearer {access_token}",
+            },
+            timeout=30,
+        )
+
+        if response.status_code not in (
+            200,
+            204,
+            401,
+        ):
+            st.error(
+                "Logout could not be confirmed. "
+                f"HTTP {response.status_code}."
+            )
+            return
+
+    except requests.exceptions.RequestException:
+
+        st.error(
+            "Unable to contact the logout service. "
+            "Please retry."
+        )
+
+        return
+
+    clear_session()
+
     st.rerun()
 
 
-# ==================================================
-# User Profile Menu
-# ==================================================
+# ============================================================
+# Validate JWT Session
+# ============================================================
 
-def show_user_profile_menu(
-    backend_url: str,
-    access_token: str,
-    current_user: dict,
-) -> None:
-    """
-    Display the authenticated user's profile menu.
+def get_current_user(
+    backend_url,
+    access_token,
+):
 
-    Available options:
-    - My Profile
-    - Change Password
-    - Settings
-    - Logout
-    """
-
-    with st.popover(
-        "👤",
-        help="User Profile",
-    ):
-
-        st.markdown("### User Profile")
-
-        # ==================================================
-        # My Profile
-        # ==================================================
-
-        with st.expander("👤 My Profile"):
-
-            st.write(
-                f"**Email:** {current_user.get('email', 'Unknown')}"
-            )
-
-            st.write(
-                f"**User ID:** {current_user.get('id', 'Unknown')}"
-            )
-
-            st.write(
-                f"**Role:** {current_user.get('role', 'Unknown')}"
-            )
-
-        # ==================================================
-        # Change Password
-        # ==================================================
-
-        with st.expander("🔑 Change Password"):
-
-            show_change_password(
-                backend_url=backend_url,
-                access_token=access_token,
-            )
-
-        # ==================================================
-        # Settings
-        # ==================================================
-
-        with st.expander("⚙️ Settings"):
-
-            st.write("Account Settings")
-
-            st.info(
-                "Additional account preferences "
-                "will be available in future phases."
-            )
-
-        # ==================================================
-        # Logout
-        # ==================================================
-
-        if st.button(
-            "🚪 Logout",
-            key="profile_logout_button",
-            use_container_width=True,
-        ):
-
-            logout_user(
-                backend_url=backend_url,
-                access_token=access_token,
-            )
-
-
-# ==================================================
-# Application Initialization
-# ==================================================
-
-backend_url = get_backend_url()
-
-if not backend_url:
-
-    st.error(
-        "BACKEND_URL is not configured in Streamlit Secrets."
-    )
-
-    st.stop()
-
-
-# ==================================================
-# Authentication Check
-# ==================================================
-
-access_token = st.session_state.get("access_token")
-
-if not access_token:
-
-    show_auth_page(backend_url)
-
-    st.stop()
-
-
-# ==================================================
-# Validate Authenticated Session
-# ==================================================
-
-try:
-    response = requests.get(
-        f"{backend_url}/api/v1/auth/me",
-        headers={
-            "Authorization": f"Bearer {access_token}",
-        },
-        timeout=90,
-    )
-
-    # ==================================================
-    # Expired or Revoked Session
-    # ==================================================
-
-    if response.status_code == 401:
-
-        st.session_state.pop(
-            "access_token",
-            None,
+    try:
+        response = requests.get(
+            f"{backend_url}/api/v1/auth/me",
+            headers={
+                "Authorization": f"Bearer {access_token}",
+            },
+            timeout=90,
         )
 
-        st.session_state.pop(
-            "admin_navigation",
-            None,
-        )
+        if response.status_code == 401:
 
-        st.session_state.pop(
-            "employee_navigation",
-            None,
-        )
+            clear_session()
 
-        st.session_state["auth_view"] = "login"
+            st.rerun()
 
-        st.rerun()
+        if response.status_code != 200:
 
-    # ==================================================
-    # Other Authentication Errors
-    # ==================================================
+            st.error(
+                "Session verification failed. "
+                f"HTTP {response.status_code}."
+            )
 
-    if response.status_code != 200:
+            st.stop()
+
+        user = response.json()
+
+        if not isinstance(user, dict):
+
+            st.error(
+                "Invalid authentication response."
+            )
+
+            st.stop()
+
+        return user
+
+    except requests.exceptions.RequestException:
 
         st.error(
-            "Unable to verify your session. "
-            f"Backend returned HTTP {response.status_code}."
+            "Unable to connect to the authentication service."
         )
 
         st.stop()
 
-    current_user = response.json()
+    except ValueError:
 
-except requests.exceptions.Timeout:
+        st.error(
+            "Authentication service returned invalid JSON."
+        )
 
-    st.error(
-        "Session verification timed out. "
-        "Render may still be starting."
+        st.stop()
+
+
+# ============================================================
+# Main Application
+# ============================================================
+
+def main():
+
+    backend_url = get_backend_url()
+
+    if not backend_url:
+
+        st.error(
+            "BACKEND_URL is not configured."
+        )
+
+        st.stop()
+
+    access_token = st.session_state.get(
+        "access_token"
     )
 
-    st.stop()
+    # --------------------------------------------------------
+    # Unauthenticated User
+    # --------------------------------------------------------
 
-except requests.exceptions.RequestException:
+    if not access_token:
 
-    st.error(
-        "Unable to communicate with the authentication service."
+        show_auth_page(backend_url)
+
+        return
+
+    # --------------------------------------------------------
+    # Authenticated User
+    # --------------------------------------------------------
+
+    current_user = get_current_user(
+        backend_url,
+        access_token,
     )
 
-    st.stop()
+    role = current_user.get("role")
 
-except ValueError:
+    if role not in ("Admin", "Employee"):
 
-    st.error(
-        "Authentication service returned invalid JSON."
-    )
+        st.error(
+            "Your account does not have a valid role."
+        )
 
-    st.stop()
+        st.stop()
 
+    # --------------------------------------------------------
+    # Role-Based Dashboard
+    # --------------------------------------------------------
 
-# ==================================================
-# Role Validation
-# ==================================================
-
-user_role = current_user.get("role")
-
-if user_role not in (
-    "Admin",
-    "Employee",
-):
-
-    st.error(
-        "Your account does not have a valid assigned role."
-    )
-
-    st.stop()
-
-
-# ==================================================
-# Main Application Header
-# ==================================================
-
-header_left, header_right = st.columns(
-    [10, 1],
-    vertical_alignment="center",
-)
-
-with header_right:
-
-    show_user_profile_menu(
-        backend_url=backend_url,
-        access_token=access_token,
-        current_user=current_user,
-    )
-
-
-# ==================================================
-# Role-Based Application Interface
-# ==================================================
-
-if user_role == "Admin":
-
-    show_admin_dashboard(
+    show_role_dashboard(
         backend_url=backend_url,
         access_token=access_token,
         current_user=current_user,
         logout_callback=lambda: logout_user(
-            backend_url=backend_url,
-            access_token=access_token,
+            backend_url,
+            access_token,
         ),
     )
 
-elif user_role == "Employee":
 
-    # ==================================================
-    # Employee Dashboard
-    # ==================================================
-
-    show_employee_dashboard(
-        backend_url=backend_url,
-        access_token=access_token,
-        current_user=current_user,
-    )
+if __name__ == "__main__":
+    main()
