@@ -250,7 +250,7 @@ def show_sidebar(
             current_user,
         )
 
-        st.markdown("**AI Workspace**")
+        st.html('<div class="rag-sidebar-section">AI Workspace</div>')
 
         for label, feature in COMMON_WORKSPACE:
             navigation_button(
@@ -261,7 +261,7 @@ def show_sidebar(
 
         if role == "Admin":
 
-            st.markdown("**Administration**")
+            st.html('<div class="rag-sidebar-section">Administration</div>')
 
             for label, feature in ADMINISTRATION:
                 navigation_button(
@@ -270,7 +270,7 @@ def show_sidebar(
                     current_user,
                 )
 
-            st.markdown("**Monitoring & Evaluation**")
+            st.html('<div class="rag-sidebar-section">Monitoring &amp; Evaluation</div>')
 
             for label, feature in MONITORING:
                 navigation_button(
@@ -281,7 +281,7 @@ def show_sidebar(
 
         st.divider()
 
-        st.markdown("**Settings**")
+        st.html('<div class="rag-sidebar-section">Settings</div>')
 
         for label, feature in ACCOUNT:
             navigation_button(
@@ -308,11 +308,11 @@ def show_sidebar(
         st.html(
             f"""
             <div class="rag-profile">
-                <strong>👤 {email}</strong><br>
-
-                <span class="rag-badge">
-                    {safe_role}
-                </span>
+                <div class="rag-profile-avatar">👤</div>
+                <div class="rag-profile-details">
+                    <span class="rag-profile-email">{email}</span>
+                    <span class="rag-profile-role">{safe_role}</span>
+                </div>
             </div>
             """
         )

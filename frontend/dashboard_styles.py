@@ -342,6 +342,166 @@ def apply_dashboard_styles() -> None:
             }
         }
 
+
+        /* ==========================================
+           SIDEBAR ALIGNMENT FIX
+           Keep all sidebar content inside the same
+           left/right grid and prevent profile overflow.
+        ========================================== */
+
+        [data-testid="stSidebar"] {
+            box-sizing: border-box !important;
+        }
+
+        [data-testid="stSidebar"] > div {
+            box-sizing: border-box !important;
+            width: 240px !important;
+            max-width: 240px !important;
+        }
+
+        [data-testid="stSidebar"] [data-testid="stSidebarContent"] {
+            box-sizing: border-box !important;
+            padding: 12px 12px 16px !important;
+            overflow-x: hidden !important;
+        }
+
+        [data-testid="stSidebar"] [data-testid="stVerticalBlock"] {
+            width: 100% !important;
+            min-width: 0 !important;
+            gap: 0.22rem !important;
+        }
+
+        [data-testid="stSidebar"] [data-testid="stButton"] {
+            width: 100% !important;
+            margin: 0 !important;
+        }
+
+        [data-testid="stSidebar"] [data-testid="stButton"] button {
+            box-sizing: border-box !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: flex-start !important;
+            width: 100% !important;
+            min-width: 0 !important;
+            min-height: 32px !important;
+            height: 32px !important;
+            padding: 4px 10px !important;
+            text-align: left !important;
+            white-space: nowrap !important;
+        }
+
+        [data-testid="stSidebar"] [data-testid="stButton"] button > div {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: flex-start !important;
+            width: 100% !important;
+            min-width: 0 !important;
+        }
+
+        [data-testid="stSidebar"] [data-testid="stButton"] button p {
+            width: 100% !important;
+            margin: 0 !important;
+            text-align: left !important;
+            line-height: 1.2 !important;
+        }
+
+        [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] {
+            width: 100% !important;
+            min-width: 0 !important;
+        }
+
+        [data-testid="stSidebar"] .rag-sidebar-section {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 7px 2px 3px;
+            margin: 2px 0 0;
+            color: #ffffff;
+            font-size: 12px;
+            font-weight: 800;
+            line-height: 1.2;
+            text-align: left;
+        }
+
+        [data-testid="stSidebar"] hr {
+            width: 100% !important;
+            margin: 7px 0 !important;
+            border-color: rgba(190, 215, 255, .35) !important;
+        }
+
+        [data-testid="stSidebar"] .rag-profile {
+            display: flex !important;
+            align-items: center !important;
+            gap: 9px !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
+            box-sizing: border-box !important;
+            padding: 9px !important;
+            margin: 2px 0 0 !important;
+            border: 1px solid rgba(255,255,255,.10);
+            border-radius: 9px;
+            background: rgba(255,255,255,.08);
+            overflow: hidden !important;
+        }
+
+        [data-testid="stSidebar"] .rag-profile-avatar {
+            display: flex;
+            flex: 0 0 32px;
+            width: 32px;
+            height: 32px;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            background: #1769e8;
+            color: #ffffff;
+            font-size: 17px;
+        }
+
+        [data-testid="stSidebar"] .rag-profile-details {
+            flex: 1 1 auto;
+            min-width: 0 !important;
+            overflow: hidden;
+        }
+
+        [data-testid="stSidebar"] .rag-profile-email {
+            display: block;
+            max-width: 100%;
+            color: #ffffff;
+            font-size: 10px;
+            font-weight: 700;
+            line-height: 1.25;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+        }
+
+        [data-testid="stSidebar"] .rag-profile-role {
+            display: inline-block;
+            margin-top: 5px;
+            padding: 3px 9px;
+            border-radius: 12px;
+            background: #0866f5;
+            color: #ffffff;
+            font-size: 10px;
+            line-height: 1.2;
+        }
+
+        @media (max-width: 900px) {
+            [data-testid="stSidebar"] {
+                width: 220px !important;
+                min-width: 220px !important;
+            }
+
+            [data-testid="stSidebar"] > div {
+                width: 220px !important;
+                max-width: 220px !important;
+            }
+
+            [data-testid="stSidebar"] [data-testid="stSidebarContent"] {
+                padding-left: 10px !important;
+                padding-right: 10px !important;
+            }
+        }
+
         </style>
         """
     )
