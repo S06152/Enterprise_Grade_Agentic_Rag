@@ -1,3 +1,18 @@
+"""
+Unified Admin and Employee Dashboard.
+
+Enterprise Grade Agentic RAG Platform.
+
+Features:
+- Role-based dashboard navigation
+- Compact dashboard layout
+- Disabled navigation for unimplemented features
+- Existing RBAC document integration
+- Profile and password management
+- Secure logout callback
+- Admin system health monitoring
+"""
+
 import html
 from typing import Callable
 
@@ -13,11 +28,11 @@ from rbac_page import show_authorized_documents
 # Feature Configuration
 # ============================================================
 
-# Only enable features verified in the deployed application.
+# Enable features only after implementation and verification.
 #
 # IMPORTANT:
-# A frontend flag does not grant backend permissions.
-# FastAPI remains responsible for authentication and RBAC.
+# These flags control frontend visibility/interactivity.
+# FastAPI must continue enforcing authentication and RBAC.
 
 FEATURES = {
     "dashboard": True,
@@ -36,6 +51,7 @@ FEATURES = {
     "rag_evaluation": False,
     "monitoring": False,
     "agent_traces": False,
+    "system_health": True,
     "settings": False,
 }
 
@@ -61,6 +77,7 @@ MONITORING = [
     ("📊 RAG Evaluation", "rag_evaluation"),
     ("📈 Monitoring", "monitoring"),
     ("🎯 Agent Traces", "agent_traces"),
+    ("🛡️ System Health", "system_health"),
 ]
 
 ACCOUNT = [
@@ -71,21 +88,29 @@ ACCOUNT = [
 
 
 # ============================================================
-# Helpers
+# Helper Functions
 # ============================================================
 
-def safe(value):
+def safe(value) -> str:
+    """Escape dynamic values used inside HTML."""
     return html.escape(str(value))
 
 
-def get_navigation_key(current_user):
+def get_navigation_key(current_user: dict) -> str:
+    """Create user-specific navigation session key."""
+
     return (
         f"dashboard_navigation_"
         f"{current_user.get('id', 'unknown')}"
     )
 
 
-def navigate(page, current_user):
+def navigate(page: str, current_user: dict) -> None:
+    """Navigate to an enabled dashboard page."""
+
+    if not FEATURES.get(page, False):
+        return
+
     st.session_state[
         get_navigation_key(current_user)
     ] = page
@@ -93,33 +118,55 @@ def navigate(page, current_user):
     st.rerun()
 
 
-def render_disabled_card(title, description):
-    st.html(f"""
-    <div class="rag-disabled">
-        <div class="rag-disabled-title">
-            🔒 {safe(title)}
+def render_disabled_card(
+    title: str,
+    description: str,
+) -> None:
+    """Render a disabled dashboard component."""
+
+    st.html(
+        f"""
+        <div class="rag-disabled">
+            <div class="rag-disabled-title">
+                🔒 {safe(title)}
+            </div>
+
+            <div class="rag-disabled-description">
+                {safe(description)}
+            </div>
         </div>
-        <div class="rag-disabled-description">
-            {safe(description)}
-        </div>
-    </div>
-    """)
+        """
+    )
 
 
-def render_metric(title, value, icon):
-    st.html(f"""
-    <div class="rag-card">
-        <div class="rag-card-title">
-            {safe(icon)} {safe(title)}
+def render_metric(
+    title: str,
+    value: str,
+    icon: str,
+) -> None:
+    """Render a dashboard metric card."""
+
+    st.html(
+        f"""
+        <div class="rag-card">
+            <div class="rag-card-title">
+                {safe(icon)} {safe(title)}
+            </div>
+
+            <div class="rag-card-value">
+                {safe(value)}
+            </div>
         </div>
-        <div class="rag-card-value">
-            {safe(value)}
-        </div>
-    </div>
-    """)
+        """
+    )
 
 
-def health_request(backend_url, endpoint):
+def health_request(
+    backend_url: str,
+    endpoint: str,
+):
+    """Retrieve health information from FastAPI."""
+
     try:
         response = requests.get(
             f"{backend_url}{endpoint}",
@@ -130,12 +177,15 @@ def health_request(backend_url, endpoint):
 
         data = response.json()
 
-        if not isinstance(data, dict):
-            return None
+        if isinstance(data, dict):
+            return data
 
-        return data
+        return None
 
-    except (requests.RequestException, ValueError):
+    except (
+        requests.exceptions.RequestException,
+        ValueError,
+    ):
         return None
 
 
@@ -143,7 +193,12 @@ def health_request(backend_url, endpoint):
 # Sidebar Navigation
 # ============================================================
 
-def navigation_button(label, feature, current_user):
+def navigation_button(
+    label: str,
+    feature: str,
+    current_user: dict,
+) -> None:
+    """Render enabled or disabled navigation button."""
 
     enabled = FEATURES.get(feature, False)
 
@@ -153,7 +208,7 @@ def navigation_button(label, feature, current_user):
     )
 
     if st.button(
-        label if enabled else f"{label}  🔒",
+        label if enabled else f"{label} 🔒",
         key=f"navigation_{feature}",
         use_container_width=True,
         disabled=not enabled,
@@ -167,9 +222,10 @@ def navigation_button(label, feature, current_user):
 
 
 def show_sidebar(
-    current_user,
+    current_user: dict,
     logout_callback: Callable[[], None],
-):
+) -> str:
+    """Display role-specific sidebar navigation."""
 
     role = current_user.get("role")
 
@@ -180,26 +236,42 @@ def show_sidebar(
 
     with st.sidebar:
 
-        st.html("""
-        <div class="rag-brand">
-            <div class="rag-logo">🤖</div>
-            <div class="rag-brand-title">
-                Enterprise Grade<br>
-                Agentic RAG
+        # ----------------------------------------------------
+        # Branding
+        # ----------------------------------------------------
+
+        st.html(
+            """
+            <div class="rag-brand">
+                <div class="rag-logo">🤖</div>
+
+                <div class="rag-brand-title">
+                    Enterprise Grade<br>
+                    Agentic RAG
+                </div>
+
+                <div class="rag-brand-subtitle">
+                    Intelligent Search. Trusted Answers.
+                </div>
             </div>
-            <div class="rag-brand-subtitle">
-                Intelligent Search. Trusted Answers.
-            </div>
-        </div>
-        """)
+            """
+        )
 
         st.divider()
+
+        # ----------------------------------------------------
+        # Dashboard
+        # ----------------------------------------------------
 
         navigation_button(
             "🏠 Dashboard",
             "dashboard",
             current_user,
         )
+
+        # ----------------------------------------------------
+        # AI Workspace
+        # ----------------------------------------------------
 
         st.markdown("**AI Workspace**")
 
@@ -209,6 +281,10 @@ def show_sidebar(
                 feature,
                 current_user,
             )
+
+        # ----------------------------------------------------
+        # Admin-Only Navigation
+        # ----------------------------------------------------
 
         if role == "Admin":
 
@@ -230,6 +306,10 @@ def show_sidebar(
                     current_user,
                 )
 
+        # ----------------------------------------------------
+        # Account
+        # ----------------------------------------------------
+
         st.divider()
 
         st.markdown("**Settings**")
@@ -241,7 +321,9 @@ def show_sidebar(
                 current_user,
             )
 
-        # Logout is always visible.
+        # ----------------------------------------------------
+        # Logout
+        # ----------------------------------------------------
 
         if st.button(
             "🚪 Logout",
@@ -249,9 +331,12 @@ def show_sidebar(
             use_container_width=True,
         ):
             logout_callback()
-            st.stop()
 
         st.divider()
+
+        # ----------------------------------------------------
+        # Profile Summary
+        # ----------------------------------------------------
 
         email = safe(
             current_user.get("email", "Unknown")
@@ -259,14 +344,17 @@ def show_sidebar(
 
         safe_role = safe(role)
 
-        st.html(f"""
-        <div class="rag-profile">
-            <strong>👤 {email}</strong><br>
-            <span class="rag-badge">
-                {safe_role}
-            </span>
-        </div>
-        """)
+        st.html(
+            f"""
+            <div class="rag-profile">
+                <strong>👤 {email}</strong><br>
+
+                <span class="rag-badge">
+                    {safe_role}
+                </span>
+            </div>
+            """
+        )
 
     return st.session_state[navigation_key]
 
@@ -275,7 +363,8 @@ def show_sidebar(
 # Welcome Banner
 # ============================================================
 
-def show_welcome_banner(role):
+def show_welcome_banner(role: str) -> None:
+    """Display compact dashboard welcome banner."""
 
     role_description = (
         "Admin Dashboard"
@@ -283,72 +372,91 @@ def show_welcome_banner(role):
         else "Employee Dashboard"
     )
 
-    st.html(f"""
-    <div class="rag-banner">
-        <div class="rag-banner-robot">
-            🤖
-        </div>
-        <div>
-            <div class="rag-banner-title">
-                Welcome to Enterprise Grade Agentic RAG
+    st.html(
+        f"""
+        <div class="rag-banner">
+
+            <div class="rag-banner-robot">
+                🤖
             </div>
-            <div class="rag-banner-description">
-                Intelligent Search. Trusted Answers.
-                <br>
-                <strong>{safe(role_description)}</strong>
+
+            <div>
+                <div class="rag-banner-title">
+                    Welcome to Enterprise Grade Agentic RAG
+                </div>
+
+                <div class="rag-banner-description">
+                    Intelligent Search. Trusted Answers.
+                    <br>
+                    <strong>{safe(role_description)}</strong>
+                </div>
             </div>
+
         </div>
-    </div>
-    """)
+        """
+    )
 
 
 # ============================================================
 # AI Workspace Preview
 # ============================================================
 
-def show_ai_workspace_preview():
+def show_ai_workspace_preview() -> None:
+    """Show disabled AI workspace controls."""
 
-    st.html("""
-    <div class="rag-section-title">
-        💬 Ask a question about your documents...
-    </div>
-    """)
-
-    st.selectbox(
-        "Document Collection",
-        ["All Collections"],
-        disabled=True,
-        key="dashboard_collection",
+    st.html(
+        """
+        <div class="rag-section-title">
+            💬 Ask a question about your documents...
+        </div>
+        """
     )
 
-    st.text_area(
-        "Your Question",
-        placeholder="Type your question here...",
-        height=120,
-        disabled=True,
-        key="dashboard_question",
+    col1, col2, col3 = st.columns(
+        [3, 1, 1],
+        gap="small",
     )
-
-    col1, col2 = st.columns(2)
 
     with col1:
+
+        st.selectbox(
+            "Document Collection",
+            ["All Collections"],
+            disabled=True,
+            key="dashboard_collection",
+            label_visibility="collapsed",
+        )
+
+    with col2:
+
         st.button(
             "📎 Attach File",
             disabled=True,
             use_container_width=True,
+            key="dashboard_attach_file",
         )
 
-    with col2:
+    with col3:
+
         st.button(
             "➤ Send",
             disabled=True,
             use_container_width=True,
             type="primary",
+            key="dashboard_send",
         )
 
+    st.text_area(
+        "Your Question",
+        placeholder="Type your question here...",
+        height=55,
+        disabled=True,
+        key="dashboard_question",
+        label_visibility="collapsed",
+    )
+
     st.caption(
-        "🔒 AI Chat and file attachment will be enabled "
-        "after backend integration is verified."
+        "🔒 AI Chat will be enabled after verification."
     )
 
 
@@ -356,7 +464,10 @@ def show_ai_workspace_preview():
 # Admin KPI Cards
 # ============================================================
 
-def show_admin_metrics(backend_url):
+def show_admin_metrics(
+    backend_url: str,
+) -> None:
+    """Display Admin KPI cards."""
 
     backend = health_request(
         backend_url,
@@ -403,53 +514,71 @@ def show_admin_metrics(backend_url):
 # Admin Quick Links
 # ============================================================
 
-def show_admin_quick_links():
+def show_admin_quick_links(
+    current_user: dict,
+) -> None:
+    """Display compact Admin quick links."""
 
-    st.html("""
-    <div class="rag-section-title">
-        ⚡ Quick Links
-    </div>
-    """)
+    st.html(
+        """
+        <div class="rag-section-title">
+            ⚡ Quick Links
+        </div>
+        """
+    )
 
     links = [
-        ("👥 Manage Users", "user_management"),
-        ("🛡️ Manage Roles", "permissions"),
-        ("📋 View Audit Logs", "audit_logs"),
+        ("👥 Users", "user_management"),
+        ("🛡️ Roles", "permissions"),
+        ("📋 Audit Logs", "audit_logs"),
         ("📊 Monitoring", "monitoring"),
-        ("📈 RAG Evaluation", "rag_evaluation"),
-        ("⚙️ Configure Settings", "settings"),
+        ("📈 Evaluation", "rag_evaluation"),
+        ("⚙️ Settings", "settings"),
     ]
 
-    for index in range(0, len(links), 2):
+    for index in range(0, len(links), 3):
 
-        col1, col2 = st.columns(2)
+        columns = st.columns(
+            3,
+            gap="small",
+        )
 
         for column, item in zip(
-            (col1, col2),
-            links[index:index + 2],
+            columns,
+            links[index:index + 3],
         ):
+
             label, feature = item
 
+            enabled = FEATURES.get(feature, False)
+
             with column:
-                st.button(
-                    label,
+
+                if st.button(
+                    label if enabled else f"{label} 🔒",
                     key=f"quick_{feature}",
-                    disabled=not FEATURES.get(feature, False),
+                    disabled=not enabled,
                     use_container_width=True,
-                )
+                ):
+                    navigate(feature, current_user)
 
 
 # ============================================================
 # System Health
 # ============================================================
 
-def show_system_health(backend_url):
+def show_system_health(
+    backend_url: str,
+) -> None:
+    """Display verified backend/database health."""
 
-    st.html("""
-    <div class="rag-section-title">
-        🛡️ System Health Overview
-    </div>
-    """)
+    st.html(
+        """
+        <div class="rag-section-title">
+            🛡️ System Health
+        </div>
+        """
+    )
 
     backend = health_request(
         backend_url,
@@ -475,28 +604,28 @@ def show_system_health(backend_url):
 
     with col1:
         if backend_ok:
-            st.success("FastAPI: Online")
+            st.success("FastAPI Online")
         else:
-            st.error("FastAPI: Unavailable")
+            st.error("FastAPI Unavailable")
 
     with col2:
         if database_ok:
-            st.success("PostgreSQL: Online")
+            st.success("PostgreSQL Online")
         else:
-            st.warning("PostgreSQL: Not verified")
+            st.warning("Database Unverified")
 
     col3, col4 = st.columns(2)
 
     with col3:
         render_disabled_card(
-            "Vector Database",
-            "Health monitoring not enabled.",
+            "Vector DB",
+            "Monitoring not enabled",
         )
 
     with col4:
         render_disabled_card(
-            "Redis / Storage",
-            "Health monitoring not enabled.",
+            "Redis",
+            "Monitoring not enabled",
         )
 
 
@@ -504,16 +633,20 @@ def show_system_health(backend_url):
 # Admin Lower Panels
 # ============================================================
 
-def show_admin_lower_panels():
+def show_admin_lower_panels() -> None:
+    """Display disabled analytics panels."""
 
     col1, col2, col3 = st.columns(3)
 
     with col1:
-        st.html("""
-        <div class="rag-section-title">
-            👥 Recent Users
-        </div>
-        """)
+
+        st.html(
+            """
+            <div class="rag-section-title">
+                👥 Recent Users
+            </div>
+            """
+        )
 
         render_disabled_card(
             "Recent Users",
@@ -521,11 +654,14 @@ def show_admin_lower_panels():
         )
 
     with col2:
-        st.html("""
-        <div class="rag-section-title">
-            📊 RAG Evaluation Metrics
-        </div>
-        """)
+
+        st.html(
+            """
+            <div class="rag-section-title">
+                📊 RAG Evaluation Metrics
+            </div>
+            """
+        )
 
         render_disabled_card(
             "Evaluation Metrics",
@@ -533,11 +669,14 @@ def show_admin_lower_panels():
         )
 
     with col3:
-        st.html("""
-        <div class="rag-section-title">
-            🕘 Recent Activity
-        </div>
-        """)
+
+        st.html(
+            """
+            <div class="rag-section-title">
+                🕘 Recent Activity
+            </div>
+            """
+        )
 
         render_disabled_card(
             "Recent Activity",
@@ -549,7 +688,11 @@ def show_admin_lower_panels():
 # Admin Dashboard
 # ============================================================
 
-def show_admin_home(backend_url):
+def show_admin_home(
+    backend_url: str,
+    current_user: dict,
+) -> None:
+    """Display compact Admin dashboard."""
 
     show_welcome_banner("Admin")
 
@@ -557,16 +700,18 @@ def show_admin_home(backend_url):
 
     left, right = st.columns(
         [2, 1],
-        gap="medium",
+        gap="small",
     )
 
     with left:
+
         with st.container(border=True):
             show_ai_workspace_preview()
 
     with right:
+
         with st.container(border=True):
-            show_admin_quick_links()
+            show_admin_quick_links(current_user)
 
         with st.container(border=True):
             show_system_health(backend_url)
@@ -578,7 +723,8 @@ def show_admin_home(backend_url):
 # Employee Dashboard
 # ============================================================
 
-def show_employee_home():
+def show_employee_home() -> None:
+    """Display compact Employee dashboard."""
 
     show_welcome_banner("Employee")
 
@@ -590,7 +736,10 @@ def show_employee_home():
 # My Profile
 # ============================================================
 
-def show_profile(current_user):
+def show_profile(
+    current_user: dict,
+) -> None:
+    """Display authenticated user information."""
 
     st.subheader("👤 My Profile")
 
@@ -610,6 +759,7 @@ def show_profile(current_user):
     )
 
     if "is_active" in current_user:
+
         st.write(
             "**Account Status:**",
             (
@@ -629,7 +779,8 @@ def show_role_dashboard(
     access_token: str,
     current_user: dict,
     logout_callback: Callable[[], None],
-):
+) -> None:
+    """Render Admin or Employee dashboard."""
 
     role = current_user.get("role")
 
@@ -647,7 +798,10 @@ def show_role_dashboard(
     if navigation == "dashboard":
 
         if role == "Admin":
-            show_admin_home(backend_url)
+            show_admin_home(
+                backend_url=backend_url,
+                current_user=current_user,
+            )
         else:
             show_employee_home()
 
@@ -673,7 +827,12 @@ def show_role_dashboard(
             access_token=access_token,
         )
 
+    elif navigation == "system_health" and role == "Admin":
+
+        show_system_health(backend_url)
+
     else:
+
         st.warning(
             "This feature is not enabled."
         )
