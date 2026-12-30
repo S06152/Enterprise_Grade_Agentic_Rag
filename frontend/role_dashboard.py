@@ -211,12 +211,113 @@ def navigation_button(
         navigate(feature, current_user)
 
 
+def show_employee_sidebar(
+    current_user: dict,
+    logout_callback: Callable[[], None],
+) -> str:
+    """Display the simplified Employee sidebar. Admin navigation is untouched."""
+
+    navigation_key = get_navigation_key(current_user)
+
+    if navigation_key not in st.session_state:
+        st.session_state[navigation_key] = "dashboard"
+
+    # Employee-only compact sidebar styling. These selectors are scoped to
+    # the employee sidebar so the approved Admin dashboard remains unchanged.
+    st.html(
+        """
+        <style>
+        [data-testid="stSidebar"] .employee-brand {
+            text-align: center; padding: 18px 5px 14px;
+        }
+        [data-testid="stSidebar"] .employee-brand-icon {
+            font-size: 34px; line-height: 1.1; margin-bottom: 7px;
+        }
+        [data-testid="stSidebar"] .employee-brand-title {
+            color: #fff; font-size: 16px; font-weight: 800;
+            line-height: 1.2;
+        }
+        [data-testid="stSidebar"] .employee-brand-subtitle {
+            color: #c5d8f5; font-size: 10px; margin-top: 6px;
+        }
+        [data-testid="stSidebar"] .employee-nav-heading {
+            color: #fff; font-size: 12px; font-weight: 800;
+            padding: 9px 3px 4px; margin-top: 3px;
+        }
+        [data-testid="stSidebar"] .employee-account {
+            margin-top: 14px; padding: 10px 8px;
+            border: 1px solid rgba(255,255,255,.16);
+            border-radius: 9px; background: rgba(255,255,255,.07);
+        }
+        [data-testid="stSidebar"] .employee-account-email {
+            color: #fff; font-size: 10px; font-weight: 700;
+            overflow-wrap: anywhere;
+        }
+        [data-testid="stSidebar"] .employee-account-role {
+            display: inline-block; margin-top: 5px; padding: 3px 8px;
+            border-radius: 12px; background: #0866f5;
+            color: #fff; font-size: 10px;
+        }
+        </style>
+        """
+    )
+
+    with st.sidebar:
+        st.html(
+            """
+            <div class="employee-brand">
+                <div class="employee-brand-icon">🤖</div>
+                <div class="employee-brand-title">
+                    Enterprise Grade<br>Agentic RAG
+                </div>
+                <div class="employee-brand-subtitle">
+                    Intelligent Search. Trusted Answers.
+                </div>
+            </div>
+            """
+        )
+
+        st.divider()
+        st.html('<div class="employee-nav-heading">AI Workspace</div>')
+
+        for label, feature in COMMON_WORKSPACE:
+            navigation_button(label, feature, current_user)
+
+        st.divider()
+        st.html('<div class="employee-nav-heading">Settings</div>')
+
+        for label, feature in ACCOUNT:
+            navigation_button(label, feature, current_user)
+
+        if st.button(
+            "🚪 Logout",
+            key="sidebar_logout",
+            use_container_width=True,
+        ):
+            logout_callback()
+
+        email = safe(current_user.get("email", "Unknown"))
+        st.html(
+            f"""
+            <div class="employee-account">
+                <div class="employee-account-email">{email}</div>
+                <span class="employee-account-role">Employee</span>
+            </div>
+            """
+        )
+
+    return st.session_state[navigation_key]
+
+
 def show_sidebar(
     current_user: dict,
     logout_callback: Callable[[], None],
 ) -> str:
 
     role = current_user.get("role")
+
+    if role == "Employee":
+        return show_employee_sidebar(current_user, logout_callback)
 
     navigation_key = get_navigation_key(current_user)
 
@@ -626,11 +727,91 @@ def show_admin_home(backend_url: str, current_user: dict) -> None:
 # ============================================================
 
 def show_employee_home() -> None:
+    """Display a minimal Employee landing page: heading and query workspace only.
 
-    show_welcome_banner("Employee")
+    Query controls remain disabled because the current project marks the chat
+    feature as not yet implemented. This preserves existing feature behavior.
+    """
 
-    with st.container(border=True):
-        show_ai_workspace_preview("Employee")
+    st.html(
+        """
+        <style>
+        .employee-page-heading {
+            color: #071e5c; font-size: clamp(22px, 2vw, 30px);
+            font-weight: 850; line-height: 1.2; margin: 8px 0 7px;
+        }
+        .employee-page-subheading {
+            color: #45618c; font-size: 13px; margin-bottom: 22px;
+        }
+        .employee-query-card {
+            background: #fff; border: 1px solid #d6e4fc;
+            border-radius: 14px; padding: 20px 22px;
+            box-shadow: 0 3px 12px rgba(20,70,140,.055);
+        }
+        .employee-query-title {
+            color: #09245d; font-size: 18px; font-weight: 800;
+            margin-bottom: 14px;
+        }
+        .employee-query-note {
+            color: #7183a2; font-size: 11px; margin-top: 8px;
+        }
+        @media(max-width: 768px) {
+            .employee-query-card { padding: 14px; }
+            .employee-query-title { font-size: 16px; }
+        }
+        </style>
+        <div class="employee-page-heading">
+            Welcome to Enterprise Grade Agentic RAG
+        </div>
+        <div class="employee-page-subheading">
+            Ask questions, explore your authorized documents, and get intelligent answers.
+        </div>
+        <div class="employee-query-card">
+            <div class="employee-query-title">
+                💬 Ask a question about your documents
+            </div>
+        </div>
+        """
+    )
+
+    col_collection, col_attach, col_send = st.columns(
+        [3.2, 1, 1], gap="small"
+    )
+    with col_collection:
+        st.selectbox(
+            "Document Collection",
+            options=["My Documents"],
+            disabled=True,
+            key="employee_home_collection",
+            label_visibility="collapsed",
+        )
+    with col_attach:
+        st.button(
+            "📎 Attach File",
+            disabled=True,
+            use_container_width=True,
+            key="employee_home_attach",
+        )
+    with col_send:
+        st.button(
+            "➤ Send",
+            disabled=True,
+            use_container_width=True,
+            type="primary",
+            key="employee_home_send",
+        )
+
+    st.text_area(
+        "Your question",
+        placeholder="Type your question here...",
+        height=190,
+        disabled=True,
+        key="employee_home_question",
+        label_visibility="collapsed",
+    )
+    st.caption(
+        "🔒 AI chat is currently disabled because query-processing integration has not yet been implemented."
+    )
 
 
 # ============================================================
