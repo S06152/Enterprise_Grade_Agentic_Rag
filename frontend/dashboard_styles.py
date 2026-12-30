@@ -502,6 +502,123 @@ def apply_dashboard_styles() -> None:
             }
         }
 
-        </style>
+        
+        /* ==========================================
+           COMPACT SIDEBAR - FIT NAVIGATION IN VIEWPORT
+           Keeps all Admin navigation and account options
+           visible on a typical desktop screen.
+        ========================================== */
+
+        [data-testid="stSidebar"] [data-testid="stSidebarContent"] {
+            padding: 5px 10px 7px !important;
+            overflow-y: auto !important;
+            scrollbar-width: thin;
+        }
+
+        [data-testid="stSidebar"] [data-testid="stVerticalBlock"] {
+            gap: 0.08rem !important;
+        }
+
+        [data-testid="stSidebar"] .rag-brand {
+            padding: 1px 0 5px !important;
+            margin: 0 !important;
+        }
+
+        [data-testid="stSidebar"] .rag-logo {
+            font-size: 27px !important;
+            line-height: 0.95 !important;
+        }
+
+        [data-testid="stSidebar"] .rag-brand-title {
+            font-size: 13px !important;
+            line-height: 1.12 !important;
+            margin-top: 3px !important;
+        }
+
+        [data-testid="stSidebar"] .rag-brand-subtitle {
+            font-size: 9px !important;
+            line-height: 1.1 !important;
+            margin-top: 3px !important;
+        }
+
+        [data-testid="stSidebar"] hr {
+            margin: 3px 0 !important;
+        }
+
+        [data-testid="stSidebar"] .rag-sidebar-section {
+            padding: 3px 2px 1px !important;
+            margin: 0 !important;
+            font-size: 10.5px !important;
+            line-height: 1.1 !important;
+        }
+
+        [data-testid="stSidebar"] [data-testid="stButton"] {
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+
+        [data-testid="stSidebar"] [data-testid="stButton"] button {
+            min-height: 24px !important;
+            height: 24px !important;
+            padding: 2px 8px !important;
+            border-radius: 5px !important;
+            font-size: 10.5px !important;
+            line-height: 1.05 !important;
+        }
+
+        [data-testid="stSidebar"] [data-testid="stButton"] button p {
+            font-size: 10.5px !important;
+            line-height: 1.05 !important;
+            margin: 0 !important;
+        }
+
+        [data-testid="stSidebar"] .rag-profile {
+            padding: 5px 7px !important;
+            margin-top: 2px !important;
+            gap: 6px !important;
+        }
+
+        [data-testid="stSidebar"] .rag-profile-avatar {
+            flex-basis: 27px !important;
+            width: 27px !important;
+            height: 27px !important;
+            font-size: 14px !important;
+        }
+
+        [data-testid="stSidebar"] .rag-profile-email {
+            font-size: 9px !important;
+            line-height: 1.1 !important;
+        }
+
+        [data-testid="stSidebar"] .rag-profile-role {
+            margin-top: 2px !important;
+            padding: 2px 7px !important;
+            font-size: 9px !important;
+        }
+
+        /* On short laptop displays, tighten the sidebar a little more. */
+        @media (max-height: 800px) {
+            [data-testid="stSidebar"] [data-testid="stSidebarContent"] {
+                padding-top: 3px !important;
+                padding-bottom: 4px !important;
+            }
+
+            [data-testid="stSidebar"] [data-testid="stButton"] button {
+                min-height: 22px !important;
+                height: 22px !important;
+                padding-top: 1px !important;
+                padding-bottom: 1px !important;
+            }
+
+            [data-testid="stSidebar"] .rag-sidebar-section {
+                padding-top: 2px !important;
+            }
+
+            [data-testid="stSidebar"] .rag-brand {
+                padding-bottom: 3px !important;
+            }
+        }
+
+</style>
         """
     )
