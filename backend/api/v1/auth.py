@@ -5,6 +5,7 @@ from fastapi import (
     APIRouter,
     Depends,
     HTTPException,
+    Request,
     status,
 )
 
@@ -60,7 +61,7 @@ from backend.services.password_service import (
 )
 
 # ==================================================
-# Email OTP Password Reset Imports
+# Email OTP Password Reset Schemas
 # ==================================================
 
 from backend.schemas.password_reset import (
@@ -72,20 +73,39 @@ from backend.schemas.password_reset import (
     ResetPasswordResponse,
 )
 
+# ==================================================
+# Brevo Email Service
+# ==================================================
+
 from backend.services.email_service import (
     send_password_reset_otp,
     EmailDeliveryError,
 )
 
+# ==================================================
+# Password Reset Service
+# ==================================================
+
 from backend.services.password_reset_service import (
     create_password_reset_otp,
     verify_password_reset_otp,
     reset_password_with_token,
+    invalidate_pending_reset_otp,
     InvalidOTPError,
     OTPAttemptsExceededError,
     OTPCooldownError,
     InvalidResetTokenError,
     PasswordResetError,
+)
+
+# ==================================================
+# Redis OTP Rate Limiting
+# ==================================================
+
+from backend.services.otp_rate_limit import (
+    limit_forgot_password,
+    limit_verify_otp,
+    limit_reset_password,
 )
 
 
@@ -315,6 +335,7 @@ def change_password(
 )
 def forgot_password(
     request: ForgotPasswordRequest,
+    http_request: Request,
     db: Session = Depends(get_db),
 ) -> ForgotPasswordResponse:
     """Request a password-reset OTP."""
@@ -325,6 +346,19 @@ def forgot_password(
     )
 
     email = str(request.email).strip().lower()
+
+    # ==================================================
+    # Redis Rate Limiting
+    # ==================================================
+
+    limit_forgot_password(
+        request=http_request,
+        email=email,
+    )
+
+    # ==================================================
+    # Find Registered Active User
+    # ==================================================
 
     user = db.execute(
         select(User).where(
@@ -338,27 +372,52 @@ def forgot_password(
             message=generic_message
         )
 
+    # ==================================================
+    # Create Secure OTP
+    # ==================================================
+
     try:
         otp = create_password_reset_otp(
             db=db,
             user_id=user.id,
         )
 
+    except OTPCooldownError:
+        # Do not reveal account existence.
+        return ForgotPasswordResponse(
+            message=generic_message
+        )
+
+    except PasswordResetError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Password recovery is temporarily unavailable."
+            ),
+        )
+
+    # ==================================================
+    # Send OTP Through Brevo
+    # ==================================================
+
+    try:
         send_password_reset_otp(
             recipient_email=user.email,
             otp=otp,
         )
 
-    except OTPCooldownError:
-        # Do not reveal account state.
-        pass
+    except EmailDeliveryError:
+        # Invalidate the pending OTP after delivery failure.
+        invalidate_pending_reset_otp(
+            db=db,
+            user_id=user.id,
+        )
 
-    except (EmailDeliveryError, PasswordResetError):
-        # Delivery failures must be logged securely by
-        # the service and handled without leaking details.
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Password recovery is temporarily unavailable.",
+            detail=(
+                "Password recovery is temporarily unavailable."
+            ),
         )
 
     return ForgotPasswordResponse(
@@ -376,11 +435,25 @@ def forgot_password(
 )
 def verify_reset_otp(
     request: VerifyResetOTPRequest,
+    http_request: Request,
     db: Session = Depends(get_db),
 ) -> VerifyResetOTPResponse:
     """Verify OTP and issue password-reset authorization."""
 
     email = str(request.email).strip().lower()
+
+    # ==================================================
+    # Redis Rate Limiting
+    # ==================================================
+
+    limit_verify_otp(
+        request=http_request,
+        email=email,
+    )
+
+    # ==================================================
+    # Find Registered Active User
+    # ==================================================
 
     user = db.execute(
         select(User).where(
@@ -395,6 +468,10 @@ def verify_reset_otp(
             detail="Invalid or expired verification code.",
         )
 
+    # ==================================================
+    # Verify OTP
+    # ==================================================
+
     try:
         reset_token = verify_password_reset_otp(
             db=db,
@@ -402,7 +479,10 @@ def verify_reset_otp(
             otp=request.otp,
         )
 
-    except (InvalidOTPError, OTPAttemptsExceededError):
+    except (
+        InvalidOTPError,
+        OTPAttemptsExceededError,
+    ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid or expired verification code.",
@@ -424,9 +504,22 @@ def verify_reset_otp(
 )
 def reset_password(
     request: ResetPasswordRequest,
+    http_request: Request,
     db: Session = Depends(get_db),
 ) -> ResetPasswordResponse:
     """Reset password using verified authorization."""
+
+    # ==================================================
+    # Redis Rate Limiting
+    # ==================================================
+
+    limit_reset_password(
+        request=http_request,
+    )
+
+    # ==================================================
+    # Reset Password
+    # ==================================================
 
     try:
         reset_password_with_token(
@@ -438,7 +531,15 @@ def reset_password(
     except InvalidResetTokenError:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired password-reset authorization.",
+            detail=(
+                "Invalid or expired password-reset authorization."
+            ),
+        )
+
+    except PasswordResetError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
         )
 
     return ResetPasswordResponse(
