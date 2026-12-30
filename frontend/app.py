@@ -4,9 +4,9 @@ import requests
 import streamlit as st
 
 from auth_page import show_auth_page
-from main_page import show_main_page
-from rbac_page import show_authorized_documents
 from change_password import show_change_password
+from admin_dashboard import show_admin_dashboard
+from employee_dashboard import show_employee_dashboard
 
 
 # ==================================================
@@ -57,6 +57,7 @@ def check_backend_health() -> dict:
         )
 
         response.raise_for_status()
+
         return response.json()
 
     except requests.exceptions.Timeout:
@@ -121,6 +122,7 @@ def check_database_health() -> dict:
         )
 
         response.raise_for_status()
+
         return response.json()
 
     except requests.exceptions.Timeout:
@@ -187,7 +189,7 @@ def logout_user(
     backend_url: str,
     access_token: str,
 ) -> None:
-    """Revoke the JWT and clear the Streamlit session."""
+    """Revoke JWT and clear Streamlit authentication state."""
 
     try:
         with st.spinner("Logging out..."):
@@ -214,26 +216,42 @@ def logout_user(
             return
 
     except requests.exceptions.Timeout:
-
         st.error(
             "Logout request timed out. Please retry."
         )
-
         return
 
     except requests.exceptions.RequestException:
-
         st.error(
             "Unable to reach the logout service. "
             "Please retry."
         )
-
         return
+
+    # ==================================================
+    # Clear Authentication State
+    # ==================================================
 
     st.session_state.pop(
         "access_token",
         None,
     )
+
+    # ==================================================
+    # Clear Role-Based Navigation State
+    # ==================================================
+
+    st.session_state.pop(
+        "admin_navigation",
+        None,
+    )
+
+    st.session_state.pop(
+        "employee_navigation",
+        None,
+    )
+
+    st.session_state["auth_view"] = "login"
 
     st.rerun()
 
@@ -250,7 +268,7 @@ def show_user_profile_menu(
     """
     Display the authenticated user's profile menu.
 
-    Options:
+    Available options:
     - My Profile
     - Change Password
     - Settings
@@ -329,9 +347,11 @@ def show_user_profile_menu(
 backend_url = get_backend_url()
 
 if not backend_url:
+
     st.error(
         "BACKEND_URL is not configured in Streamlit Secrets."
     )
+
     st.stop()
 
 
@@ -342,7 +362,9 @@ if not backend_url:
 access_token = st.session_state.get("access_token")
 
 if not access_token:
+
     show_auth_page(backend_url)
+
     st.stop()
 
 
@@ -359,6 +381,10 @@ try:
         timeout=90,
     )
 
+    # ==================================================
+    # Expired or Revoked Session
+    # ==================================================
+
     if response.status_code == 401:
 
         st.session_state.pop(
@@ -366,7 +392,23 @@ try:
             None,
         )
 
+        st.session_state.pop(
+            "admin_navigation",
+            None,
+        )
+
+        st.session_state.pop(
+            "employee_navigation",
+            None,
+        )
+
+        st.session_state["auth_view"] = "login"
+
         st.rerun()
+
+    # ==================================================
+    # Other Authentication Errors
+    # ==================================================
 
     if response.status_code != 200:
 
@@ -406,18 +448,21 @@ except ValueError:
 
 
 # ==================================================
-# Authenticated Sidebar
+# Role Validation
 # ==================================================
 
-with st.sidebar:
+user_role = current_user.get("role")
 
-    st.write(
-        f"Signed in: {current_user.get('email', 'Unknown')}"
+if user_role not in (
+    "Admin",
+    "Employee",
+):
+
+    st.error(
+        "Your account does not have a valid assigned role."
     )
 
-    st.write(
-        f"Role: {current_user.get('role', 'Unknown')}"
-    )
+    st.stop()
 
 
 # ==================================================
@@ -439,99 +484,29 @@ with header_right:
 
 
 # ==================================================
-# Main Agentic RAG Application
+# Role-Based Application Interface
 # ==================================================
 
-show_main_page(
-    backend_url=backend_url,
-    current_user=current_user,
-)
+if user_role == "Admin":
 
+    # ==================================================
+    # Admin Dashboard
+    # ==================================================
 
-# ==================================================
-# RBAC Document Interface
-# ==================================================
-
-st.divider()
-
-show_authorized_documents(
-    backend_url=backend_url,
-    access_token=access_token,
-)
-
-
-# ==================================================
-# Administration Interface
-# ==================================================
-
-if current_user.get("role") == "Admin":
-
-    st.divider()
-
-    st.subheader("Administration")
-
-    st.info(
-        "User and role management is restricted "
-        "to Admin accounts."
+    show_admin_dashboard(
+        backend_url=backend_url,
+        access_token=access_token,
+        current_user=current_user,
     )
 
+elif user_role == "Employee":
 
-# ==================================================
-# Application Health
-# ==================================================
+    # ==================================================
+    # Employee Dashboard
+    # ==================================================
 
-st.divider()
-
-with st.expander("System Health"):
-
-    if st.button("Check Backend Connection"):
-
-        with st.spinner("Checking FastAPI backend..."):
-            result = check_backend_health()
-
-        if result.get("status") == "healthy":
-
-            st.success(
-                "FastAPI backend is connected."
-            )
-
-            st.json(result)
-
-        elif result.get("status") == "not_configured":
-
-            st.warning(result["message"])
-
-        else:
-
-            st.error(
-                result.get(
-                    "message",
-                    "Backend connection failed.",
-                )
-            )
-
-    if st.button("Check Database Connection"):
-
-        with st.spinner("Checking PostgreSQL connection..."):
-            result = check_database_health()
-
-        if result.get("connected") is True:
-
-            st.success(
-                "PostgreSQL database is connected."
-            )
-
-            st.json(result)
-
-        elif result.get("status") == "not_configured":
-
-            st.warning(result["message"])
-
-        else:
-
-            st.error(
-                result.get(
-                    "message",
-                    "Database connection failed.",
-                )
-            )
+    show_employee_dashboard(
+        backend_url=backend_url,
+        access_token=access_token,
+        current_user=current_user,
+    )
