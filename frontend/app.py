@@ -489,14 +489,14 @@ with header_right:
 
 if user_role == "Admin":
 
-    # ==================================================
-    # Admin Dashboard
-    # ==================================================
-
     show_admin_dashboard(
         backend_url=backend_url,
         access_token=access_token,
         current_user=current_user,
+        logout_callback=lambda: logout_user(
+            backend_url=backend_url,
+            access_token=access_token,
+        ),
     )
 
 elif user_role == "Employee":

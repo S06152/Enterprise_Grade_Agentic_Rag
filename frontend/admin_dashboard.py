@@ -1,8 +1,26 @@
+"""
+Admin Dashboard for Enterprise Grade Agentic RAG.
+
+Features:
+- Admin-only dashboard
+- Dark navy navigation
+- Welcome banner
+- KPI cards
+- AI Workspace
+- Document interface
+- Administration
+- Monitoring
+- RAG Evaluation
+- Sidebar Logout
+"""
+
+import html
+from typing import Callable
+
 import requests
 import streamlit as st
 
 from dashboard_styles import apply_dashboard_styles
-
 from main_page import show_main_page
 from rbac_page import show_authorized_documents
 
@@ -22,7 +40,7 @@ def check_service_health(
     backend_url: str,
     endpoint: str,
 ) -> dict:
-    """Retrieve service health from FastAPI."""
+    """Retrieve health information from FastAPI."""
 
     try:
         response = requests.get(
@@ -37,17 +55,13 @@ def check_service_health(
         if isinstance(data, dict):
             return data
 
-        return {
-            "status": "unknown",
-        }
+        return {"status": "unknown"}
 
     except (
         requests.exceptions.RequestException,
         ValueError,
     ):
-        return {
-            "status": "unavailable",
-        }
+        return {"status": "unavailable"}
 
 
 # ==================================================
@@ -59,21 +73,23 @@ def dashboard_card(
     title: str,
     value: str,
 ) -> None:
-    """Display a dashboard summary card."""
+    """Render a styled dashboard KPI card."""
 
-    st.markdown(
+    safe_icon = html.escape(str(icon))
+    safe_title = html.escape(str(title))
+    safe_value = html.escape(str(value))
+
+    st.html(
         f"""
         <div class="dashboard-card">
             <div class="card-title">
-                {icon} {title}
+                {safe_icon} {safe_title}
             </div>
-
             <div class="card-value">
-                {value}
+                {safe_value}
             </div>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
 
@@ -83,27 +99,40 @@ def dashboard_card(
 
 def show_admin_sidebar(
     current_user: dict,
+    logout_callback: Callable[[], None],
 ) -> str:
-    """Display Admin navigation."""
+    """Display the Admin navigation and Logout."""
 
     if "admin_navigation" not in st.session_state:
         st.session_state["admin_navigation"] = "Dashboard"
 
     with st.sidebar:
 
-        st.markdown("## 🤖 Enterprise Grade")
-        st.markdown("### Agentic RAG")
+        st.html(
+            """
+            <div class="dashboard-brand">
+                <div class="dashboard-brand-icon">
+                    🤖
+                </div>
 
-        st.caption(
-            "Intelligent Search. Trusted Answers."
+                <div class="dashboard-brand-title">
+                    Enterprise Grade<br>
+                    Agentic RAG
+                </div>
+
+                <div class="dashboard-brand-subtitle">
+                    Intelligent Search. Trusted Answers.
+                </div>
+            </div>
+            """
         )
 
         st.divider()
 
-        st.markdown("### Main")
+        st.markdown("### 🏠 Main")
 
         navigation = st.radio(
-            "Navigation",
+            "Admin Navigation",
             options=[
                 "Dashboard",
                 "AI Workspace",
@@ -119,16 +148,24 @@ def show_admin_sidebar(
 
         st.divider()
 
-        st.markdown("### Account")
+        st.markdown("### 👤 Account")
 
         st.write(
-            current_user.get(
-                "email",
-                "Unknown",
-            )
+            current_user.get("email", "Unknown")
         )
 
-        st.success("Admin")
+        st.caption("Role: Admin")
+
+        st.success("Admin account")
+
+        st.divider()
+
+        if st.button(
+            "🚪 Logout",
+            key="admin_sidebar_logout",
+            use_container_width=True,
+        ):
+            logout_callback()
 
     return navigation
 
@@ -137,19 +174,12 @@ def show_admin_sidebar(
 # Welcome Banner
 # ==================================================
 
-def show_welcome_banner(
-    current_user: dict,
-) -> None:
+def show_welcome_banner() -> None:
+    """Display the Admin welcome banner."""
 
-    email = current_user.get(
-        "email",
-        "",
-    )
-
-    st.markdown(
+    st.html(
         """
         <div class="welcome-banner">
-
             <div class="welcome-heading">
                 🤖 Welcome to Enterprise Grade Agentic RAG
             </div>
@@ -158,14 +188,8 @@ def show_welcome_banner(
                 Ask questions, explore documents,
                 and get intelligent answers.
             </div>
-
         </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-    st.caption(
-        f"Signed in as: {email}"
+        """
     )
 
 
@@ -176,6 +200,7 @@ def show_welcome_banner(
 def show_dashboard_summary(
     backend_url: str,
 ) -> None:
+    """Display dashboard summary cards."""
 
     backend_health = check_service_health(
         backend_url,
@@ -235,10 +260,10 @@ def show_dashboard_summary(
 # ==================================================
 
 def show_quick_links() -> None:
+    """Display administrator shortcuts."""
 
-    st.markdown(
-        '<div class="section-heading">⚡ Quick Links</div>',
-        unsafe_allow_html=True,
+    st.html(
+        '<div class="section-heading">⚡ Quick Links</div>'
     )
 
     col1, col2, col3 = st.columns(3)
@@ -246,6 +271,7 @@ def show_quick_links() -> None:
     with col1:
         if st.button(
             "👥 Users",
+            key="quick_users",
             use_container_width=True,
         ):
             st.session_state["admin_navigation"] = (
@@ -256,6 +282,7 @@ def show_quick_links() -> None:
     with col2:
         if st.button(
             "🔐 Roles",
+            key="quick_roles",
             use_container_width=True,
         ):
             st.session_state["admin_navigation"] = (
@@ -266,6 +293,7 @@ def show_quick_links() -> None:
     with col3:
         if st.button(
             "📊 Monitoring",
+            key="quick_monitoring",
             use_container_width=True,
         ):
             st.session_state["admin_navigation"] = (
@@ -275,16 +303,16 @@ def show_quick_links() -> None:
 
 
 # ==================================================
-# System Health Overview
+# System Health
 # ==================================================
 
 def show_system_health(
     backend_url: str,
 ) -> None:
+    """Display backend and database health."""
 
-    st.markdown(
-        '<div class="section-heading">🛡️ System Health</div>',
-        unsafe_allow_html=True,
+    st.html(
+        '<div class="section-heading">🛡️ System Health</div>'
     )
 
     backend = check_service_health(
@@ -300,14 +328,12 @@ def show_system_health(
     col1, col2 = st.columns(2)
 
     with col1:
-
         if backend.get("status") == "healthy":
             st.success("FastAPI: Online")
         else:
             st.error("FastAPI: Unavailable")
 
     with col2:
-
         if database.get("connected") is True:
             st.success("PostgreSQL: Online")
         else:
@@ -319,10 +345,10 @@ def show_system_health(
 # ==================================================
 
 def show_administration() -> None:
+    """Display administrator-only features."""
 
-    st.markdown(
-        '<div class="section-heading">Administration</div>',
-        unsafe_allow_html=True,
+    st.html(
+        '<div class="section-heading">Administration</div>'
     )
 
     st.info(
@@ -332,7 +358,7 @@ def show_administration() -> None:
     col1, col2 = st.columns(2)
 
     with col1:
-        st.markdown("#### 👥 User Management")
+        st.subheader("👥 User Management")
 
         st.info(
             "User management will be connected "
@@ -340,14 +366,14 @@ def show_administration() -> None:
         )
 
     with col2:
-        st.markdown("#### 🔐 Roles and Permissions")
+        st.subheader("🔐 Roles and Permissions")
 
         st.info(
-            "Role and permission management "
-            "will be connected to the backend RBAC API."
+            "Role management will be connected "
+            "to the backend RBAC API."
         )
 
-    st.markdown("#### 📋 Audit Logs")
+    st.subheader("📋 Audit Logs")
 
     st.info(
         "Audit-log reporting is not yet available."
@@ -359,30 +385,32 @@ def show_administration() -> None:
 # ==================================================
 
 def show_rag_evaluation() -> None:
+    """Display the RAG evaluation placeholder."""
 
-    st.markdown(
-        '<div class="section-heading">📊 RAG Evaluation</div>',
-        unsafe_allow_html=True,
+    st.html(
+        '<div class="section-heading">📊 RAG Evaluation</div>'
     )
 
     st.info(
         "Evaluation metrics will be displayed "
-        "when the RAG evaluation backend is implemented."
+        "when the evaluation backend is implemented."
     )
 
 
 # ==================================================
-# Admin Dashboard Home
+# Dashboard Home
 # ==================================================
 
 def show_dashboard_home(
     backend_url: str,
-    current_user: dict,
 ) -> None:
+    """Display the main Admin Dashboard."""
 
-    show_welcome_banner(current_user)
+    show_welcome_banner()
 
     show_dashboard_summary(backend_url)
+
+    st.write("")
 
     left, right = st.columns(
         [2, 1],
@@ -391,20 +419,18 @@ def show_dashboard_home(
 
     with left:
 
-        st.markdown(
-            '<div class="section-heading">'
-            '💬 AI Workspace'
-            '</div>',
-            unsafe_allow_html=True,
+        st.html(
+            '<div class="section-heading">💬 AI Workspace</div>'
         )
 
         st.info(
-            "Open AI Workspace to ask questions "
-            "and work with your documents."
+            "Ask questions and work with "
+            "your authorized documents."
         )
 
         if st.button(
             "Open AI Workspace →",
+            key="dashboard_open_workspace",
             type="primary",
         ):
             st.session_state["admin_navigation"] = (
@@ -427,12 +453,9 @@ def show_admin_dashboard(
     backend_url: str,
     access_token: str,
     current_user: dict,
+    logout_callback: Callable[[], None],
 ) -> None:
-    """
-    Display Admin Dashboard.
-
-    Requires an authenticated Admin user.
-    """
+    """Display the authenticated Admin Dashboard."""
 
     if current_user.get("role") != "Admin":
         st.error(
@@ -443,23 +466,15 @@ def show_admin_dashboard(
     apply_dashboard_styles()
 
     navigation = show_admin_sidebar(
-        current_user,
+        current_user=current_user,
+        logout_callback=logout_callback,
     )
-
-    # ==================================================
-    # Dashboard
-    # ==================================================
 
     if navigation == "Dashboard":
 
         show_dashboard_home(
-            backend_url,
-            current_user,
+            backend_url=backend_url,
         )
-
-    # ==================================================
-    # AI Workspace
-    # ==================================================
 
     elif navigation == "AI Workspace":
 
@@ -468,10 +483,6 @@ def show_admin_dashboard(
             current_user=current_user,
         )
 
-    # ==================================================
-    # Documents
-    # ==================================================
-
     elif navigation == "My Documents":
 
         show_authorized_documents(
@@ -479,41 +490,25 @@ def show_admin_dashboard(
             access_token=access_token,
         )
 
-    # ==================================================
-    # Administration
-    # ==================================================
-
     elif navigation == "Administration":
 
         show_administration()
 
-    # ==================================================
-    # Monitoring
-    # ==================================================
-
     elif navigation == "Monitoring":
 
         show_system_health(
-            backend_url,
+            backend_url=backend_url,
         )
-
-    # ==================================================
-    # RAG Evaluation
-    # ==================================================
 
     elif navigation == "RAG Evaluation":
 
         show_rag_evaluation()
 
-    # ==================================================
-    # Settings
-    # ==================================================
-
     elif navigation == "Settings":
 
-        st.subheader("Settings")
+        st.subheader("⚙️ Settings")
 
         st.info(
             "Additional administrator settings "
-            "will be implemented in future phases."
+            "will be available in future phases."
         )

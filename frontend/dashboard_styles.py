@@ -2,108 +2,112 @@ import streamlit as st
 
 
 def apply_dashboard_styles() -> None:
-    """Apply styling to the Admin Dashboard."""
+    """Apply the Enterprise Grade Agentic RAG dashboard theme."""
 
-    st.markdown(
+    st.html(
         """
         <style>
-
-        /* Application background */
-
         .stApp {
-            background: #f3f7ff;
+            background: #f2f6ff;
         }
 
-        /* Main content */
-
         [data-testid="stMainBlockContainer"] {
+            max-width: 1600px;
             padding-top: 1rem;
             padding-bottom: 3rem;
-            max-width: 1600px;
         }
 
         /* Sidebar */
 
         [data-testid="stSidebar"] {
-            background:
-                linear-gradient(
-                    180deg,
-                    #061a43 0%,
-                    #092b69 55%,
-                    #041632 100%
-                );
+            background: linear-gradient(
+                180deg,
+                #041b46 0%,
+                #06265c 55%,
+                #031735 100%
+            );
         }
 
         [data-testid="stSidebar"] * {
             color: #ffffff;
         }
 
+        [data-testid="stSidebar"] [role="radiogroup"] {
+            gap: 5px;
+        }
+
+        [data-testid="stSidebar"] [role="radiogroup"] label {
+            border-radius: 9px;
+            padding: 9px 10px;
+        }
+
+        [data-testid="stSidebar"] [role="radiogroup"] label:hover {
+            background: #145bd1;
+        }
+
         [data-testid="stSidebar"] button {
-            border-radius: 10px;
-            border: 1px solid #24518f;
-            background: transparent;
-            color: white;
-            text-align: left;
+            border-radius: 9px;
         }
 
-        [data-testid="stSidebar"] button:hover {
-            background: #1255cb;
-            color: white;
+        /* Branding */
+
+        .dashboard-brand {
+            text-align: center;
+            padding: 18px 5px;
         }
 
-        /* Dashboard heading */
+        .dashboard-brand-icon {
+            font-size: 56px;
+        }
 
-        .dashboard-title {
-            font-size: 30px;
+        .dashboard-brand-title {
+            font-size: 22px;
             font-weight: 800;
-            color: #09245a;
-            margin-bottom: 6px;
+            color: white;
         }
 
-        .dashboard-subtitle {
-            font-size: 15px;
-            color: #536785;
-            margin-bottom: 20px;
+        .dashboard-brand-subtitle {
+            font-size: 12px;
+            color: #c7dcff;
         }
 
-        /* Welcome banner */
+        /* Welcome Banner */
 
         .welcome-banner {
-            background:
-                linear-gradient(
-                    110deg,
-                    #dcecff 0%,
-                    #9ac6ff 55%,
-                    #347de8 100%
-                );
+            background: linear-gradient(
+                110deg,
+                #dcecff 0%,
+                #a9ceff 45%,
+                #3986f5 100%
+            );
 
+            border: 1px solid #b7d3ff;
             border-radius: 16px;
-            padding: 26px;
-            margin-bottom: 20px;
-            border: 1px solid #b9d5ff;
+            padding: 28px;
+            margin-bottom: 18px;
         }
 
         .welcome-heading {
-            font-size: 27px;
+            font-size: 29px;
             font-weight: 800;
-            color: #09245a;
+            color: #071d59;
+            margin-bottom: 8px;
         }
 
         .welcome-description {
-            font-size: 15px;
-            color: #183a71;
+            font-size: 16px;
+            color: #153b7c;
         }
 
-        /* Dashboard cards */
+        /* KPI Cards */
 
         .dashboard-card {
-            background: #ffffff;
+            background: white;
             border: 1px solid #dce7fb;
             border-radius: 14px;
             padding: 20px;
-            margin-bottom: 12px;
-            box-shadow:
-                0 4px 12px rgba(24, 85, 165, 0.06);
+            min-height: 125px;
+            box-shadow: 0 4px 14px rgba(20, 70, 140, 0.07);
         }
 
         .card-title {
@@ -113,37 +117,27 @@ def apply_dashboard_styles() -> None:
         }
 
         .card-value {
-            font-size: 26px;
+            font-size: 25px;
             font-weight: 800;
             color: #09245a;
+            margin-top: 12px;
         }
 
-        /* Section headings */
+        /* Sections */
 
         .section-heading {
             font-size: 21px;
             font-weight: 750;
             color: #09245a;
-            margin-top: 15px;
+            margin: 18px 0 12px;
+        }
+
+        .dashboard-panel {
+            background: white;
+            border: 1px solid #dce7fb;
+            border-radius: 14px;
+            padding: 20px;
             margin-bottom: 15px;
-        }
-
-        /* Status badge */
-
-        .status-online {
-            background: #ddf8ec;
-            color: #087c50;
-            border-radius: 20px;
-            padding: 8px 15px;
-            font-weight: 700;
-        }
-
-        .status-offline {
-            background: #ffe6e6;
-            color: #b42318;
-            border-radius: 20px;
-            padding: 8px 15px;
-            font-weight: 700;
         }
 
         /* Buttons */
@@ -157,18 +151,24 @@ def apply_dashboard_styles() -> None:
 
         .stButton button[kind="primary"]:hover {
             background: #084bb5;
+            color: white;
         }
 
-        /* Metrics */
+        /* Responsive */
 
-        [data-testid="stMetric"] {
-            background: white;
-            border: 1px solid #dce7fb;
-            border-radius: 12px;
-            padding: 15px;
+        @media (max-width: 768px) {
+            .welcome-heading {
+                font-size: 22px;
+            }
+
+            .welcome-banner {
+                padding: 18px;
+            }
+
+            .dashboard-card {
+                min-height: 100px;
+            }
         }
-
         </style>
-        """,
-        unsafe_allow_html=True,
+        """
     )
