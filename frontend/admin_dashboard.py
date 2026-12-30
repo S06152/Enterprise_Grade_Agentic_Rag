@@ -1,17 +1,6 @@
 """
-Admin Dashboard for Enterprise Grade Agentic RAG.
-
-Features:
-- Admin-only dashboard
-- Dark navy navigation
-- Welcome banner
-- KPI cards
-- AI Workspace
-- Document interface
-- Administration
-- Monitoring
-- RAG Evaluation
-- Sidebar Logout
+Enterprise Grade Agentic RAG
+Unified Admin and Employee Dashboard.
 """
 
 import html
@@ -21,494 +10,577 @@ import requests
 import streamlit as st
 
 from dashboard_styles import apply_dashboard_styles
-from main_page import show_main_page
+from change_password import show_change_password
 from rbac_page import show_authorized_documents
 
 
-# ==================================================
-# Configuration
-# ==================================================
+# ============================================================
+# FEATURE CONFIGURATION
+# ============================================================
 
-REQUEST_TIMEOUT = 30
+FEATURES = {
+    "dashboard": True,
+    "my_documents": True,
+    "my_profile": True,
+    "change_password": True,
+    "system_health": True,
+
+    "new_chat": False,
+    "chat_history": False,
+    "upload_documents": False,
+    "user_management": False,
+    "permissions": False,
+    "audit_logs": False,
+    "rag_evaluation": False,
+    "monitoring": False,
+    "agent_traces": False,
+    "settings": False,
+}
 
 
-# ==================================================
-# Backend Health
-# ==================================================
+COMMON_WORKSPACE = [
+    ("💬 New Chat", "new_chat"),
+    ("🕘 Chat History", "chat_history"),
+    ("📄 My Documents", "my_documents"),
+    ("📤 Upload Documents", "upload_documents"),
+]
 
-def check_service_health(
-    backend_url: str,
-    endpoint: str,
-) -> dict:
-    """Retrieve health information from FastAPI."""
+ADMINISTRATION = [
+    ("👥 User & Roles", "user_management"),
+    ("🔐 Permissions", "permissions"),
+    ("📋 Audit Logs", "audit_logs"),
+]
+
+MONITORING = [
+    ("📊 RAG Evaluation", "rag_evaluation"),
+    ("📈 Monitoring", "monitoring"),
+    ("🎯 Agent Traces", "agent_traces"),
+    ("🛡️ System Health", "system_health"),
+]
+
+ACCOUNT = [
+    ("👤 My Profile", "my_profile"),
+    ("⚙️ Settings", "settings"),
+    ("🔑 Change Password", "change_password"),
+]
+
+
+# ============================================================
+# HELPERS
+# ============================================================
+
+def safe(value):
+    return html.escape(str(value))
+
+
+def navigation_key(user):
+    return f"dashboard_navigation_{user.get('id', 'unknown')}"
+
+
+def get_health(backend_url, endpoint):
 
     try:
         response = requests.get(
             f"{backend_url}{endpoint}",
-            timeout=REQUEST_TIMEOUT,
+            timeout=20,
         )
 
         response.raise_for_status()
 
         data = response.json()
 
-        if isinstance(data, dict):
-            return data
+        return data if isinstance(data, dict) else {}
 
-        return {"status": "unknown"}
-
-    except (
-        requests.exceptions.RequestException,
-        ValueError,
-    ):
-        return {"status": "unavailable"}
+    except (requests.RequestException, ValueError):
+        return {}
 
 
-# ==================================================
-# Dashboard Card
-# ==================================================
+def backend_online(backend_url):
 
-def dashboard_card(
-    icon: str,
-    title: str,
-    value: str,
-) -> None:
-    """Render a styled dashboard KPI card."""
-
-    safe_icon = html.escape(str(icon))
-    safe_title = html.escape(str(title))
-    safe_value = html.escape(str(value))
-
-    st.html(
-        f"""
-        <div class="dashboard-card">
-            <div class="card-title">
-                {safe_icon} {safe_title}
-            </div>
-            <div class="card-value">
-                {safe_value}
-            </div>
-        </div>
-        """
+    data = get_health(
+        backend_url,
+        "/health",
     )
 
+    return data.get("status") in ("healthy", "ok")
 
-# ==================================================
-# Sidebar Navigation
-# ==================================================
 
-def show_admin_sidebar(
-    current_user: dict,
+def database_online(backend_url):
+
+    data = get_health(
+        backend_url,
+        "/api/v1/database/health",
+    )
+
+    return data.get("connected") is True
+
+
+# ============================================================
+# SIDEBAR
+# ============================================================
+
+def show_sidebar(
+    user,
     logout_callback: Callable[[], None],
-) -> str:
-    """Display the Admin navigation and Logout."""
+):
 
-    if "admin_navigation" not in st.session_state:
-        st.session_state["admin_navigation"] = "Dashboard"
+    key = navigation_key(user)
+
+    if key not in st.session_state:
+        st.session_state[key] = "dashboard"
 
     with st.sidebar:
 
-        st.html(
-            """
-            <div class="dashboard-brand">
-                <div class="dashboard-brand-icon">
-                    🤖
-                </div>
-
-                <div class="dashboard-brand-title">
-                    Enterprise Grade<br>
-                    Agentic RAG
-                </div>
-
-                <div class="dashboard-brand-subtitle">
-                    Intelligent Search. Trusted Answers.
-                </div>
+        st.html("""
+        <div class="rag-brand">
+            <div class="rag-logo">🤖</div>
+            <div class="rag-brand-title">
+                Enterprise Grade<br>Agentic RAG
             </div>
-            """
-        )
+            <div class="rag-brand-subtitle">
+                Intelligent Search. Trusted Answers.
+            </div>
+        </div>
+        """)
 
         st.divider()
 
-        st.markdown("### 🏠 Main")
+        def nav(label, feature):
 
-        navigation = st.radio(
-            "Admin Navigation",
-            options=[
-                "Dashboard",
-                "AI Workspace",
-                "My Documents",
-                "Administration",
-                "Monitoring",
-                "RAG Evaluation",
-                "Settings",
-            ],
-            key="admin_navigation",
-            label_visibility="collapsed",
-        )
+            enabled = FEATURES.get(feature, False)
+
+            if st.button(
+                label if enabled else f"{label} 🔒",
+                key=f"nav_{feature}",
+                disabled=not enabled,
+                use_container_width=True,
+                type=(
+                    "primary"
+                    if st.session_state[key] == feature
+                    and enabled
+                    else "secondary"
+                ),
+            ):
+                st.session_state[key] = feature
+                st.rerun()
+
+        nav("🏠 Dashboard", "dashboard")
+
+        st.markdown("**AI Workspace**")
+
+        for label, feature in COMMON_WORKSPACE:
+            nav(label, feature)
+
+        if user.get("role") == "Admin":
+
+            st.markdown("**Administration**")
+
+            for label, feature in ADMINISTRATION:
+                nav(label, feature)
+
+            st.markdown("**Monitoring & Evaluation**")
+
+            for label, feature in MONITORING:
+                nav(label, feature)
 
         st.divider()
 
-        st.markdown("### 👤 Account")
+        st.markdown("**Settings**")
 
-        st.write(
-            current_user.get("email", "Unknown")
-        )
-
-        st.caption("Role: Admin")
-
-        st.success("Admin account")
-
-        st.divider()
+        for label, feature in ACCOUNT:
+            nav(label, feature)
 
         if st.button(
             "🚪 Logout",
-            key="admin_sidebar_logout",
+            key="dashboard_logout",
             use_container_width=True,
         ):
             logout_callback()
 
-    return navigation
+        st.divider()
+
+        email = safe(user.get("email", "Unknown"))
+        role = safe(user.get("role", "Unknown"))
+
+        st.html(f"""
+        <div class="rag-profile">
+            <strong>👤 {email}</strong><br>
+            <span class="rag-badge">{role}</span>
+        </div>
+        """)
+
+    return st.session_state[key]
 
 
-# ==================================================
-# Welcome Banner
-# ==================================================
+# ============================================================
+# HTML COMPONENTS
+# ============================================================
 
-def show_welcome_banner() -> None:
-    """Display the Admin welcome banner."""
+def toolbar_html(online):
 
-    st.html(
-        """
-        <div class="welcome-banner">
-            <div class="welcome-heading">
-                🤖 Welcome to Enterprise Grade Agentic RAG
+    status = (
+        "● System Online"
+        if online
+        else "● System Unavailable"
+    )
+
+    return f"""
+    <div class="rag-toolbar">
+        <div class="rag-toolbar-title">☰</div>
+        <div class="rag-online">{status}</div>
+    </div>
+    """
+
+
+def hero_html(role):
+
+    return f"""
+    <div class="rag-hero">
+        <div class="rag-hero-robot">🤖</div>
+
+        <div class="rag-hero-text">
+            <div class="rag-hero-title">
+                Welcome to Enterprise Grade Agentic RAG
             </div>
 
-            <div class="welcome-description">
-                Ask questions, explore documents,
+            <div class="rag-hero-subtitle">
+                Ask questions, explore documents
                 and get intelligent answers.
             </div>
         </div>
-        """
+
+        <div class="rag-hero-role">
+            🛡️ {safe(role)} Dashboard
+        </div>
+    </div>
+    """
+
+
+def kpi_html(icon, title, value):
+
+    return f"""
+    <div class="rag-panel rag-kpi">
+        <div class="rag-kpi-icon">{safe(icon)}</div>
+
+        <div>
+            <div class="rag-kpi-value">
+                {safe(value)}
+            </div>
+
+            <div class="rag-kpi-label">
+                {safe(title)}
+            </div>
+        </div>
+    </div>
+    """
+
+
+def workspace_html(employee=False):
+
+    css_class = (
+        "rag-employee-workspace"
+        if employee
+        else "rag-workspace"
     )
 
+    return f"""
+    <section class="rag-panel {css_class}">
 
-# ==================================================
-# Dashboard Summary
-# ==================================================
+        <div class="rag-panel-heading">
+            💬 Ask a question about your documents...
+        </div>
 
-def show_dashboard_summary(
-    backend_url: str,
-) -> None:
-    """Display dashboard summary cards."""
+        <div class="rag-question-row">
 
-    backend_health = check_service_health(
-        backend_url,
-        "/health",
+            <div class="rag-fake-control">
+                All Collections ▾
+            </div>
+
+            <div class="rag-fake-control rag-fake-button">
+                📎 Attach File 🔒
+            </div>
+
+            <div class="rag-fake-control rag-fake-button">
+                ➤ Send 🔒
+            </div>
+
+        </div>
+
+        <div class="rag-fake-control rag-fake-textarea">
+            Type your question here...
+        </div>
+
+        <div class="rag-workspace-note">
+            🔒 AI Chat will be enabled after verification.
+        </div>
+
+    </section>
+    """
+
+
+def quick_links_html():
+
+    links = [
+        "👥 Manage Users",
+        "🛡️ Manage Roles",
+        "📋 Audit Logs",
+        "📊 Monitoring",
+        "📈 RAG Evaluation",
+        "⚙️ Settings",
+    ]
+
+    items = "".join(
+        f'<div class="rag-quick-item">🔒 {safe(item)}</div>'
+        for item in links
     )
 
-    database_health = check_service_health(
-        backend_url,
-        "/api/v1/database/health",
-    )
+    return f"""
+    <section class="rag-panel rag-quick-links">
 
-    backend_online = (
-        backend_health.get("status") == "healthy"
-    )
+        <div class="rag-panel-heading">
+            ⚡ Quick Links
+        </div>
 
-    database_online = (
-        database_health.get("connected") is True
-    )
+        <div class="rag-quick-grid">
+            {items}
+        </div>
 
-    col1, col2, col3, col4 = st.columns(4)
+    </section>
+    """
 
-    with col1:
-        dashboard_card(
+
+def health_html(api_ok, db_ok):
+
+    api_status = "Online" if api_ok else "Unavailable"
+    db_status = "Online" if db_ok else "Unverified"
+
+    return f"""
+    <section class="rag-panel rag-health">
+
+        <div class="rag-panel-heading">
+            🛡️ System Health Overview
+        </div>
+
+        <div class="rag-health-grid">
+
+            <div class="rag-health-item">
+                FastAPI<br>{api_status}
+            </div>
+
+            <div class="rag-health-item">
+                PostgreSQL<br>{db_status}
+            </div>
+
+            <div class="rag-health-item disabled">
+                🔒 Vector DB<br>Not enabled
+            </div>
+
+            <div class="rag-health-item disabled">
+                🔒 Redis<br>Not enabled
+            </div>
+
+        </div>
+
+    </section>
+    """
+
+
+def bottom_panel_html(title, description):
+
+    return f"""
+    <section class="rag-panel rag-bottom">
+
+        <div class="rag-panel-heading">
+            {safe(title)}
+        </div>
+
+        <div class="rag-placeholder">
+            🔒 {safe(description)}
+        </div>
+
+    </section>
+    """
+
+
+# ============================================================
+# ADMIN DASHBOARD
+# ============================================================
+
+def show_admin_dashboard(backend_url):
+
+    api_ok = backend_online(backend_url)
+    db_ok = database_online(backend_url)
+
+    content = "".join([
+        toolbar_html(api_ok),
+
+        hero_html("Admin"),
+
+        kpi_html(
             "📄",
             "Total Documents",
             "Not available",
-        )
+        ),
 
-    with col2:
-        dashboard_card(
+        kpi_html(
             "✅",
             "Indexed Documents",
             "Not available",
-        )
+        ),
 
-    with col3:
-        dashboard_card(
+        kpi_html(
             "⚡",
             "AI Responses",
             "Not available",
-        )
+        ),
 
-    with col4:
-        dashboard_card(
+        kpi_html(
             "🛡️",
             "System Health",
-            (
-                "Online"
-                if backend_online and database_online
-                else "Check required"
-            ),
-        )
+            "Online" if api_ok and db_ok else "Check required",
+        ),
 
+        workspace_html(),
 
-# ==================================================
-# Quick Links
-# ==================================================
+        '<div class="rag-side-panels">',
+        quick_links_html(),
+        health_html(api_ok, db_ok),
+        '</div>',
 
-def show_quick_links() -> None:
-    """Display administrator shortcuts."""
+        bottom_panel_html(
+            "👥 Recent Users",
+            "User reporting is not enabled.",
+        ),
 
-    st.html(
-        '<div class="section-heading">⚡ Quick Links</div>'
-    )
+        bottom_panel_html(
+            "📊 RAG Evaluation Metrics",
+            "Evaluation metrics are not enabled.",
+        ),
 
-    col1, col2, col3 = st.columns(3)
-
-    with col1:
-        if st.button(
-            "👥 Users",
-            key="quick_users",
-            use_container_width=True,
-        ):
-            st.session_state["admin_navigation"] = (
-                "Administration"
-            )
-            st.rerun()
-
-    with col2:
-        if st.button(
-            "🔐 Roles",
-            key="quick_roles",
-            use_container_width=True,
-        ):
-            st.session_state["admin_navigation"] = (
-                "Administration"
-            )
-            st.rerun()
-
-    with col3:
-        if st.button(
-            "📊 Monitoring",
-            key="quick_monitoring",
-            use_container_width=True,
-        ):
-            st.session_state["admin_navigation"] = (
-                "Monitoring"
-            )
-            st.rerun()
-
-
-# ==================================================
-# System Health
-# ==================================================
-
-def show_system_health(
-    backend_url: str,
-) -> None:
-    """Display backend and database health."""
+        bottom_panel_html(
+            "🕘 Recent Activity",
+            "Activity reporting is not enabled.",
+        ),
+    ])
 
     st.html(
-        '<div class="section-heading">🛡️ System Health</div>'
+        f'<div class="rag-dashboard">{content}</div>'
     )
 
-    backend = check_service_health(
-        backend_url,
-        "/health",
-    )
 
-    database = check_service_health(
-        backend_url,
-        "/api/v1/database/health",
-    )
+# ============================================================
+# EMPLOYEE DASHBOARD
+# ============================================================
 
-    col1, col2 = st.columns(2)
+def show_employee_dashboard(backend_url):
 
-    with col1:
-        if backend.get("status") == "healthy":
-            st.success("FastAPI: Online")
-        else:
-            st.error("FastAPI: Unavailable")
+    api_ok = backend_online(backend_url)
 
-    with col2:
-        if database.get("connected") is True:
-            st.success("PostgreSQL: Online")
-        else:
-            st.error("PostgreSQL: Unavailable")
-
-
-# ==================================================
-# Administration
-# ==================================================
-
-def show_administration() -> None:
-    """Display administrator-only features."""
+    content = "".join([
+        toolbar_html(api_ok),
+        hero_html("Employee"),
+        workspace_html(employee=True),
+    ])
 
     st.html(
-        '<div class="section-heading">Administration</div>'
-    )
-
-    st.info(
-        "Administration is restricted to Admin accounts."
-    )
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        st.subheader("👥 User Management")
-
-        st.info(
-            "User management will be connected "
-            "to the backend administration API."
-        )
-
-    with col2:
-        st.subheader("🔐 Roles and Permissions")
-
-        st.info(
-            "Role management will be connected "
-            "to the backend RBAC API."
-        )
-
-    st.subheader("📋 Audit Logs")
-
-    st.info(
-        "Audit-log reporting is not yet available."
+        f'<div class="rag-dashboard">{content}</div>'
     )
 
 
-# ==================================================
-# RAG Evaluation
-# ==================================================
+# ============================================================
+# PROFILE
+# ============================================================
 
-def show_rag_evaluation() -> None:
-    """Display the RAG evaluation placeholder."""
+def show_profile(user):
 
-    st.html(
-        '<div class="section-heading">📊 RAG Evaluation</div>'
-    )
+    st.subheader("👤 My Profile")
 
-    st.info(
-        "Evaluation metrics will be displayed "
-        "when the evaluation backend is implemented."
-    )
+    st.write("**Email:**", user.get("email", "Unknown"))
+    st.write("**User ID:**", user.get("id", "Unknown"))
+    st.write("**Role:**", user.get("role", "Unknown"))
 
 
-# ==================================================
-# Dashboard Home
-# ==================================================
+# ============================================================
+# SYSTEM HEALTH PAGE
+# ============================================================
 
-def show_dashboard_home(
-    backend_url: str,
-) -> None:
-    """Display the main Admin Dashboard."""
+def show_health_page(backend_url):
 
-    show_welcome_banner()
+    api_ok = backend_online(backend_url)
+    db_ok = database_online(backend_url)
 
-    show_dashboard_summary(backend_url)
+    st.subheader("🛡️ System Health")
 
-    st.write("")
+    if api_ok:
+        st.success("FastAPI Online")
+    else:
+        st.error("FastAPI Unavailable")
 
-    left, right = st.columns(
-        [2, 1],
-        gap="large",
-    )
-
-    with left:
-
-        st.html(
-            '<div class="section-heading">💬 AI Workspace</div>'
-        )
-
-        st.info(
-            "Ask questions and work with "
-            "your authorized documents."
-        )
-
-        if st.button(
-            "Open AI Workspace →",
-            key="dashboard_open_workspace",
-            type="primary",
-        ):
-            st.session_state["admin_navigation"] = (
-                "AI Workspace"
-            )
-            st.rerun()
-
-    with right:
-
-        show_quick_links()
-
-        show_system_health(backend_url)
+    if db_ok:
+        st.success("PostgreSQL Online")
+    else:
+        st.warning("PostgreSQL Unverified")
 
 
-# ==================================================
-# Main Admin Dashboard
-# ==================================================
+# ============================================================
+# MAIN DASHBOARD ROUTING
+# ============================================================
 
-def show_admin_dashboard(
+def show_role_dashboard(
     backend_url: str,
     access_token: str,
     current_user: dict,
     logout_callback: Callable[[], None],
-) -> None:
-    """Display the authenticated Admin Dashboard."""
+):
 
-    if current_user.get("role") != "Admin":
-        st.error(
-            "Administrator access is required."
-        )
+    role = current_user.get("role")
+
+    if role not in ("Admin", "Employee"):
+        st.error("Invalid user role.")
         st.stop()
 
     apply_dashboard_styles()
 
-    navigation = show_admin_sidebar(
-        current_user=current_user,
-        logout_callback=logout_callback,
+    navigation = show_sidebar(
+        current_user,
+        logout_callback,
     )
 
-    if navigation == "Dashboard":
+    if navigation == "dashboard":
 
-        show_dashboard_home(
-            backend_url=backend_url,
-        )
+        if role == "Admin":
+            show_admin_dashboard(backend_url)
+        else:
+            show_employee_dashboard(backend_url)
 
-    elif navigation == "AI Workspace":
+    elif navigation == "my_documents":
 
-        show_main_page(
-            backend_url=backend_url,
-            current_user=current_user,
-        )
-
-    elif navigation == "My Documents":
+        st.subheader("📄 My Documents")
 
         show_authorized_documents(
             backend_url=backend_url,
             access_token=access_token,
         )
 
-    elif navigation == "Administration":
+    elif navigation == "my_profile":
 
-        show_administration()
+        show_profile(current_user)
 
-    elif navigation == "Monitoring":
+    elif navigation == "change_password":
 
-        show_system_health(
+        st.subheader("🔑 Change Password")
+
+        show_change_password(
             backend_url=backend_url,
+            access_token=access_token,
         )
 
-    elif navigation == "RAG Evaluation":
+    elif navigation == "system_health" and role == "Admin":
 
-        show_rag_evaluation()
+        show_health_page(backend_url)
 
-    elif navigation == "Settings":
+    else:
 
-        st.subheader("⚙️ Settings")
-
-        st.info(
-            "Additional administrator settings "
-            "will be available in future phases."
+        st.warning(
+            "This feature is not enabled."
         )
