@@ -7,6 +7,11 @@ from password_strength import (
     show_password_strength,
 )
 
+from forgot_password import (
+    show_forgot_password_page,
+    clear_password_reset_state,
+)
+
 
 # ==================================================
 # Authentication Page Styling
@@ -496,7 +501,7 @@ def show_registration(backend_url: str) -> None:
             )
 
     except requests.exceptions.Timeout:
-        st.erroror(
+        st.error(
             "Registration request timed out."
         )
 
@@ -511,7 +516,10 @@ def show_registration(backend_url: str) -> None:
 # ==================================================
 
 def set_auth_view(view: str) -> None:
-    """Switch between Login and Registration."""
+    """Switch between authentication views."""
+
+    if view in ("forgot_password", "login"):
+        clear_password_reset_state()
 
     st.session_state["auth_view"] = view
 
@@ -546,18 +554,21 @@ def show_auth_page(backend_url: str) -> None:
         # ==================================================
 
         if view == "login":
+            heading = "Welcome"
 
-            st.markdown(
-                '<div class="auth-welcome">Welcome</div>',
-                unsafe_allow_html=True,
-            )
+        elif view == "register":
+            heading = "Sign Up"
+
+        elif view == "forgot_password":
+            heading = "Forgot Password"
 
         else:
+            heading = "Welcome"
 
-            st.markdown(
-                '<div class="auth-welcome">Sign Up</div>',
-                unsafe_allow_html=True,
-            )
+        st.markdown(
+            f'<div class="auth-welcome">{heading}</div>',
+            unsafe_allow_html=True,
+        )
 
         # ==================================================
         # Application Title
@@ -578,7 +589,7 @@ def show_auth_page(backend_url: str) -> None:
 
         st.markdown(
             """
-          <div class="auth-divider">
+            <div class="auth-divider">
                 <span>◆</span>
             </div>
             """,
@@ -593,12 +604,11 @@ def show_auth_page(backend_url: str) -> None:
 
             show_login(backend_url)
 
-            # Forgot Password remains postponed.
             st.button(
                 "Forgot Password?",
-                key="forgot_password_disabled",
-                disabled=True,
-                help="Password reset is not available yet.",
+                key="forgot_password_navigation",
+                on_click=set_auth_view,
+                args=("forgot_password",),
             )
 
             st.divider()
@@ -622,7 +632,7 @@ def show_auth_page(backend_url: str) -> None:
         # Registration View
         # ==================================================
 
-        else:
+        elif view == "register":
 
             show_registration(backend_url)
 
@@ -631,6 +641,42 @@ def show_auth_page(backend_url: str) -> None:
             st.button(
                 "← Back to Login",
                 key="login_navigation",
+                on_click=set_auth_view,
+                args=("login",),
+            )
+
+        # ==================================================
+        # Forgot Password View
+        # ==================================================
+
+        elif view == "forgot_password":
+
+            show_forgot_password_page(
+                backend_url=backend_url,
+            )
+
+            st.divider()
+
+            st.button(
+                "← Back to Login",
+                key="forgot_back_login",
+                on_click=set_auth_view,
+                args=("login",),
+            )
+
+        # ==================================================
+        # Unknown View Fallback
+        # ==================================================
+
+        else:
+
+            st.warning(
+                "Unknown authentication page."
+            )
+
+            st.button(
+                "Return to Login",
+                key="unknown_view_login",
                 on_click=set_auth_view,
                 args=("login",),
             )
