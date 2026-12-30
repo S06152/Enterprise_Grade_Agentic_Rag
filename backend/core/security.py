@@ -50,7 +50,7 @@ def verify_password(
 # Create JWT Access Token
 # ==================================================
 
-def create_access_token(user_id: str) -> str:
+def create_access_token(user_id: str,token_version: int) -> str:
     """
     Generate a signed JWT access token.
 
@@ -83,6 +83,7 @@ def create_access_token(user_id: str) -> str:
         "nbf": now,
         "exp": expires_at,
         "type": "access",
+        "token_version": token_version,
     }
 
     return jwt.encode(
@@ -129,6 +130,7 @@ def decode_access_token(token: str) -> dict:
                 "iat",
                 "nbf",
                 "exp",
+                "token_version",
             ],
         },
     )
@@ -159,6 +161,16 @@ def decode_access_token(token: str) -> dict:
     ):
         raise jwt.InvalidTokenError(
             "Invalid token identifier."
+        )
+    # Validate token version
+    token_version = payload.get("token_version")
+
+    if (
+        type(token_version) is not int
+        or token_version < 0
+    ):
+        raise jwt.InvalidTokenError(
+            "Invalid token version."
         )
 
     return payload

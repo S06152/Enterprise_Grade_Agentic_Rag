@@ -19,6 +19,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from streamlit import user
 
 from backend.core.config import get_settings
 from backend.core.security import hash_password
@@ -412,6 +413,9 @@ def reset_password_with_token(
 
         # Use the application's existing Argon2 function.
         user.hashed_password = hash_password(new_password)
+
+        # Invalidate all previously issued JWT access tokens
+        user.token_version += 1
 
         # Consume reset authorization.
         record.used_at = now

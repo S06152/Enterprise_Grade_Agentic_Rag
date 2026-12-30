@@ -169,6 +169,7 @@ def login(
 
     access_token = create_access_token(
         user_id=user.id,
+        token_version=user.token_version,
     )
 
     settings = get_settings()

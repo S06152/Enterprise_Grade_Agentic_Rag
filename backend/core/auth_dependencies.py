@@ -118,5 +118,19 @@ def get_current_user(
         raise authentication_error(
             "User is unavailable."
         )
+    
+    # ==================================================
+    # Validate User-Level Token Version
+    # ==================================================
+
+    token_version = payload.get("token_version")
+
+    if (
+        type(token_version) is not int
+        or token_version != user.token_version
+    ):
+        raise authentication_error(
+            "Session expired. Please log in again."
+        )
 
     return user
