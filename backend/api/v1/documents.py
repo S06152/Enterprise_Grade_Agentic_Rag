@@ -574,6 +574,115 @@ def download_document(
 
 
 # ============================================================
+# Delete Authorized Document
+# ============================================================
+
+@router.delete(
+    "/{document_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_document(
+    document_id: str,
+    current_user: Annotated[
+        User,
+        Depends(get_current_user),
+    ],
+    db: Annotated[
+        Session,
+        Depends(get_db),
+    ],
+    storage: Annotated[
+        DocumentStorageService,
+        Depends(get_document_storage_service),
+    ],
+):
+    """
+    Delete an authorized single-version document.
+
+    Security:
+    - JWT required
+    - document.delete permission required
+    - Employee ownership enforced
+    - Admin permissions enforced
+    - Multiple-version deletion deferred
+    """
+
+    document = get_authorized_document(
+        db=db,
+        user_id=current_user.id,
+        document_id=document_id,
+        permission_name=DocumentPermission.DELETE.value,
+    )
+
+    versions = db.scalars(
+        select(DocumentVersion)
+        .where(DocumentVersion.document_id == document.id)
+    ).all()
+
+    if len(versions) != 1:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Deletion requires exactly one stored document version."
+            ),
+        )
+
+    version = versions[0]
+
+    if (
+        version.storage_bucket != storage.bucket
+        or version.storage_key != document.storage_key
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Document storage metadata is inconsistent.",
+        )
+
+    # Storage deletion must succeed before removing metadata.
+
+    try:
+        storage.delete_document(
+            version.storage_key
+        )
+
+    except DocumentStorageError as exc:
+        logger.exception(
+            "Storage deletion failed for document %s",
+            document.id,
+        )
+
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Document storage deletion failed.",
+        ) from exc
+
+    # Remove version metadata before the parent document.
+
+    try:
+        db.delete(version)
+        db.flush()
+
+        db.delete(document)
+        db.commit()
+
+    except Exception as exc:
+        db.rollback()
+
+        logger.exception(
+            "Metadata deletion failed for document %s",
+            document_id,
+        )
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=(
+                "Storage deletion completed, but metadata cleanup "
+                "failed. Administrator reconciliation is required."
+            ),
+        ) from exc
+
+    return None
+# ============================================================
 # View Authorized Document Metadata
 # ============================================================
 
