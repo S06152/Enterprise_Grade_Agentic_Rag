@@ -19,7 +19,7 @@ from typing import Callable
 
 import requests
 import streamlit as st
-
+from document_upload import show_document_upload
 from dashboard_styles import apply_dashboard_styles
 from change_password import show_change_password
 from rbac_page import show_authorized_documents
@@ -40,7 +40,7 @@ FEATURES = {
     # Disabled until implementation and verification
     "new_chat": False,
     "chat_history": False,
-    "upload_documents": False,
+    "upload_documents": True,
     "user_management": False,
     "permissions": False,
     "audit_logs": False,
@@ -892,6 +892,14 @@ def show_role_dashboard(
         show_authorized_documents(
             backend_url=backend_url,
             access_token=access_token,
+        )
+    
+    elif navigation == "upload_documents":
+
+        show_document_upload(
+            backend_url=backend_url,
+            access_token=access_token,
+            current_user=current_user,
         )
 
     elif navigation == "my_profile":
