@@ -1,3 +1,24 @@
+"""
+Centralized application configuration.
+
+Enterprise Grade Agentic RAG Platform
+
+Phase 1:
+    Application configuration
+
+Phase 2:
+    PostgreSQL
+    JWT Authentication
+    RBAC
+    Redis
+    Email OTP
+    Password Reset
+
+Phase 3:
+    Supabase Document Storage
+    Document Upload Configuration
+"""
+
 from functools import lru_cache
 
 from pydantic import Field
@@ -73,7 +94,6 @@ class Settings(BaseSettings):
     # Existing SMTP Configuration
     # ==================================================
     # Preserved for backward compatibility.
-    # Brevo HTTPS API will be used for Email OTP.
 
     SMTP_HOST: str | None = None
 
@@ -140,6 +160,71 @@ class Settings(BaseSettings):
     # ==================================================
 
     FRONTEND_URL: str | None = None
+
+    # ==================================================
+    # Phase 3 - Document Storage Provider
+    # ==================================================
+
+    # Supabase Storage Free is the selected
+    # development document storage provider.
+
+    DOCUMENT_STORAGE_PROVIDER: str = "supabase"
+
+    # ==================================================
+    # Phase 3 - Supabase Storage Configuration
+    # ==================================================
+
+    # Supabase Project URL.
+    #
+    # Example:
+    # https://project-reference.supabase.co
+    #
+    # Do not include /rest/v1/.
+
+    SUPABASE_URL: str | None = None
+
+    # Server-side Supabase secret API key.
+    #
+    # Must be configured in Render environment.
+    #
+    # Never expose this key in Streamlit.
+
+    SUPABASE_SECRET_KEY: str | None = None
+
+    # Private bucket for original uploaded documents.
+
+    DOCUMENT_STORAGE_BUCKET: str = (
+        "enterprise-grade-agentic-rag-documents"
+    )
+
+    # ==================================================
+    # Phase 3 - Document Upload Configuration
+    # ==================================================
+
+    # Supabase Free maximum file size: 50 MB.
+    #
+    # This is a configuration limit.
+    # Actual request-size validation must also
+    # be enforced in the upload service.
+
+    MAX_UPLOAD_SIZE_MB: int = Field(
+        default=50,
+        ge=1,
+        le=50,
+    )
+
+    # Supported formats from Phase 3 requirements.
+    #
+    # File extension validation alone is insufficient.
+    #
+    # MIME validation, file-content validation,
+    # malware scanning and parsing safeguards
+    # must be implemented separately.
+
+    DOCUMENT_ALLOWED_EXTENSIONS: str = (
+        "pdf,doc,docx,txt,csv,xls,xlsx,"
+        "ppt,pptx,html,md,json,xml,png,jpg,jpeg"
+    )
 
     # ==================================================
     # Environment Configuration
