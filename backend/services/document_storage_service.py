@@ -306,7 +306,7 @@ class DocumentStorageService:
         # users/{owner}/documents/{document}/
         # versions/{version}/{object}.pdf
 
-        if len(parts) != 8:
+        if len(parts) != 7:
             raise StorageValidationError(
                 "Invalid document storage key structure."
             )
@@ -337,7 +337,7 @@ class DocumentStorageService:
         # The generated object name is a UUID hex value
         # followed by the validated file extension.
 
-        object_filename = parts[6] if len(parts) == 7 else parts[7]
+        object_filename = parts[6]
 
         if not object_filename or "." not in object_filename:
             raise StorageValidationError(
