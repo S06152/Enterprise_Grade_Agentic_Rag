@@ -6,20 +6,22 @@ Phase 3 - Document Ingestion
 
 Responsibilities:
 - Connect to Supabase Storage
-- Verify bucket connectivity
-- Upload documents
-- Download documents
-- Delete documents
+- Verify private bucket connectivity
+- Upload original documents
+- Download original documents
+- Delete individual documents
+- Delete all document versions
+- Verify object deletion
 - Generate unique storage keys
-- Validate file size
+- Validate file size and extension
 - Calculate SHA-256 checksums
 
 Security:
-- Backend-only Supabase credentials
-- Private storage bucket
+- Supabase credentials remain on the backend
+- Private document storage
 - No public object URLs
-- Authentication and RBAC must be enforced
-  before invoking storage operations.
+- FastAPI must enforce JWT, RBAC and ownership
+  before invoking storage operations
 """
 
 import hashlib
@@ -47,7 +49,7 @@ class DocumentStorageError(Exception):
 
 
 class StorageConfigurationError(DocumentStorageError):
-    """Raised when storage configuration is missing."""
+    """Raised when storage configuration is invalid."""
 
 
 class StorageUploadError(DocumentStorageError):
@@ -91,8 +93,8 @@ class DocumentStorageService:
 
     This service does not grant document permissions.
 
-    FastAPI must authenticate the caller and enforce
-    document ownership and RBAC before invoking it.
+    JWT authentication, RBAC and document ownership
+    must be enforced by the calling FastAPI endpoint.
     """
 
     def __init__(
@@ -101,6 +103,10 @@ class DocumentStorageService:
     ) -> None:
 
         self.settings = get_settings()
+
+        # ====================================================
+        # Validate Configuration
+        # ====================================================
 
         if self.settings.DOCUMENT_STORAGE_PROVIDER != "supabase":
             raise StorageConfigurationError(
@@ -115,6 +121,11 @@ class DocumentStorageService:
         if not self.settings.SUPABASE_SECRET_KEY:
             raise StorageConfigurationError(
                 "SUPABASE_SECRET_KEY is not configured."
+            )
+
+        if not self.settings.DOCUMENT_STORAGE_BUCKET:
+            raise StorageConfigurationError(
+                "DOCUMENT_STORAGE_BUCKET is not configured."
             )
 
         self.bucket = self.settings.DOCUMENT_STORAGE_BUCKET
@@ -133,6 +144,10 @@ class DocumentStorageService:
             if extension.strip()
         }
 
+        # ====================================================
+        # Initialize Supabase Client
+        # ====================================================
+
         self.client = client or create_client(
             self.settings.SUPABASE_URL,
             self.settings.SUPABASE_SECRET_KEY,
@@ -143,11 +158,7 @@ class DocumentStorageService:
     # ========================================================
 
     def check_bucket_connection(self) -> bool:
-        """
-        Verify the configured bucket is accessible.
-
-        Returns False when the bucket is unavailable.
-        """
+        """Verify that the configured bucket exists and is private."""
 
         try:
             bucket = self.client.storage.get_bucket(
@@ -157,24 +168,21 @@ class DocumentStorageService:
             if bucket is None:
                 return False
 
-            bucket_name = getattr(
-                bucket,
-                "name",
-                None,
-            )
-
-            bucket_public = getattr(
-                bucket,
-                "public",
-                None,
-            )
+            if isinstance(bucket, dict):
+                bucket_name = bucket.get("name")
+                bucket_public = bucket.get("public")
+            else:
+                bucket_name = getattr(bucket, "name", None)
+                bucket_public = getattr(bucket, "public", None)
 
             if bucket_name != self.bucket:
                 return False
 
-            if bucket_public is True:
+            # Require an explicitly private bucket.
+            if bucket_public is not False:
                 logger.error(
-                    "Document storage bucket is public."
+                    "Document storage bucket privacy "
+                    "could not be confirmed."
                 )
                 return False
 
@@ -198,14 +206,24 @@ class DocumentStorageService:
         """
         Validate filename, extension and file size.
 
-        Full MIME, content-signature and malware
-        validation must be enforced by the ingestion
-        validation layer before production uploads.
+        Full content validation and malware scanning
+        remain responsibilities of the ingestion layer.
         """
 
         if not filename:
             raise StorageValidationError(
                 "Filename is required."
+            )
+
+        if (
+            len(filename) > 255
+            or "/" in filename
+            or "\\" in filename
+            or "\r" in filename
+            or "\n" in filename
+        ):
+            raise StorageValidationError(
+                "Invalid filename."
             )
 
         if not isinstance(content, bytes):
@@ -228,10 +246,7 @@ class DocumentStorageService:
                 "File extension is required."
             )
 
-        extension = filename.rsplit(
-            ".",
-            1,
-        )[-1].lower()
+        extension = filename.rsplit(".", 1)[-1].lower()
 
         if extension not in self.allowed_extensions:
             raise StorageValidationError(
@@ -248,12 +263,89 @@ class DocumentStorageService:
     ) -> str:
         """Calculate SHA-256 checksum."""
 
-        return hashlib.sha256(
-            content
-        ).hexdigest()
+        return hashlib.sha256(content).hexdigest()
 
     # ========================================================
-    # Storage Key
+    # Storage Key Validation
+    # ========================================================
+
+    @staticmethod
+    def validate_storage_key(
+        storage_key: str,
+    ) -> None:
+        """Validate the structure of an internal object key."""
+
+        if not isinstance(storage_key, str):
+            raise StorageValidationError(
+                "Storage key must be a string."
+            )
+
+        if not storage_key:
+            raise StorageValidationError(
+                "Storage key is required."
+            )
+
+        if len(storage_key) > 1024:
+            raise StorageValidationError(
+                "Storage key is too long."
+            )
+
+        if not storage_key.startswith("users/"):
+            raise StorageValidationError(
+                "Invalid document storage prefix."
+            )
+
+        if "\\" in storage_key:
+            raise StorageValidationError(
+                "Invalid storage key."
+            )
+
+        parts = storage_key.split("/")
+
+        # Expected structure:
+        # users/{owner}/documents/{document}/
+        # versions/{version}/{object}.pdf
+
+        if len(parts) != 8:
+            raise StorageValidationError(
+                "Invalid document storage key structure."
+            )
+
+        if (
+            parts[0] != "users"
+            or parts[2] != "documents"
+            or parts[4] != "versions"
+        ):
+            raise StorageValidationError(
+                "Invalid document storage key structure."
+            )
+
+        try:
+            uuid.UUID(parts[1])
+            uuid.UUID(parts[3])
+
+            version_number = int(parts[5])
+
+            if version_number < 1:
+                raise ValueError("Invalid version number.")
+
+        except (ValueError, AttributeError) as exc:
+            raise StorageValidationError(
+                "Invalid document storage identifiers."
+            ) from exc
+
+        # The generated object name is a UUID hex value
+        # followed by the validated file extension.
+
+        object_filename = parts[6] if len(parts) == 7 else parts[7]
+
+        if not object_filename or "." not in object_filename:
+            raise StorageValidationError(
+                "Invalid stored object filename."
+            )
+
+    # ========================================================
+    # Generate Storage Key
     # ========================================================
 
     @staticmethod
@@ -263,12 +355,7 @@ class DocumentStorageService:
         version_number: int,
         filename: str,
     ) -> str:
-        """
-        Generate a unique object key.
-
-        Original filenames are not used directly
-        as storage paths.
-        """
+        """Generate a unique object key for a document version."""
 
         if not owner_user_id or not document_id:
             raise StorageValidationError(
@@ -280,10 +367,7 @@ class DocumentStorageService:
                 "Version number must be positive."
             )
 
-        extension = filename.rsplit(
-            ".",
-            1,
-        )[-1].lower()
+        extension = filename.rsplit(".", 1)[-1].lower()
 
         object_id = uuid.uuid4().hex
 
@@ -307,11 +391,7 @@ class DocumentStorageService:
         filename: str,
         content: bytes,
     ) -> StoredDocument:
-        """
-        Upload a validated document to Supabase.
-
-        Caller must already be authorized.
-        """
+        """Upload an authorized document to Supabase Storage."""
 
         self.validate_file(
             filename,
@@ -325,9 +405,7 @@ class DocumentStorageService:
             filename=filename,
         )
 
-        checksum = self.calculate_checksum(
-            content
-        )
+        checksum = self.calculate_checksum(content)
 
         content_type = (
             mimetypes.guess_type(filename)[0]
@@ -375,23 +453,14 @@ class DocumentStorageService:
         self,
         storage_key: str,
     ) -> bytes:
-        """
-        Download a private object.
+        """Download an authorized private object."""
 
-        Caller must already be authorized.
-        """
-
-        if not storage_key:
-            raise StorageValidationError(
-                "Storage key is required."
-            )
+        self.validate_storage_key(storage_key)
 
         try:
             content = self.client.storage.from_(
                 self.bucket
-            ).download(
-                storage_key
-            )
+            ).download(storage_key)
 
             if not isinstance(content, bytes):
                 raise StorageDownloadError(
@@ -399,6 +468,9 @@ class DocumentStorageService:
                 )
 
             return content
+
+        except DocumentStorageError:
+            raise
 
         except Exception as exc:
             logger.exception(
@@ -410,7 +482,83 @@ class DocumentStorageService:
             ) from exc
 
     # ========================================================
-    # Delete Document
+    # Verify Object Absence
+    # ========================================================
+
+    def object_is_absent(
+        self,
+        storage_key: str,
+    ) -> bool:
+        """
+        Check whether an object is absent.
+
+        Returns True only after checking the complete
+        folder listing.
+
+        Storage errors are not treated as successful deletion.
+        """
+
+        self.validate_storage_key(storage_key)
+
+        folder, filename = storage_key.rsplit("/", 1)
+
+        storage_bucket = self.client.storage.from_(
+            self.bucket
+        )
+
+        limit = 100
+        offset = 0
+
+        try:
+            while True:
+
+                objects = storage_bucket.list(
+                    folder,
+                    {
+                        "limit": limit,
+                        "offset": offset,
+                    },
+                )
+
+                if not isinstance(objects, list):
+                    raise StorageDeletionError(
+                        "Unexpected storage listing response."
+                    )
+
+                for obj in objects:
+
+                    if isinstance(obj, dict):
+                        object_name = obj.get("name")
+                    else:
+                        object_name = getattr(
+                            obj,
+                            "name",
+                            None,
+                        )
+
+                    if object_name == filename:
+                        return False
+
+                # End of pagination.
+                if len(objects) < limit:
+                    return True
+
+                offset += limit
+
+        except DocumentStorageError:
+            raise
+
+        except Exception as exc:
+            logger.exception(
+                "Unable to verify storage object absence."
+            )
+
+            raise StorageDeletionError(
+                "Unable to verify object deletion."
+            ) from exc
+
+    # ========================================================
+    # Delete Single Object
     # ========================================================
 
     def delete_document(
@@ -418,26 +566,36 @@ class DocumentStorageService:
         storage_key: str,
     ) -> None:
         """
-        Delete a private object.
+        Delete one object and verify its absence.
 
-        Caller must already be authorized.
+        This method is used by:
+        - Single-version deletion
+        - Multi-version deletion
+        - Failed upload cleanup
         """
 
-        if not storage_key:
-            raise StorageValidationError(
-                "Storage key is required."
-            )
+        self.validate_storage_key(storage_key)
 
         try:
+            # Support retries when the object is already absent.
+            if self.object_is_absent(storage_key):
+                return
+
             self.client.storage.from_(
                 self.bucket
-            ).remove(
-                [storage_key]
-            )
+            ).remove([storage_key])
+
+            if not self.object_is_absent(storage_key):
+                raise StorageDeletionError(
+                    "Object still exists after deletion."
+                )
 
             logger.info(
-                "Document object deletion requested."
+                "Document object deleted and verified."
             )
+
+        except DocumentStorageError:
+            raise
 
         except Exception as exc:
             logger.exception(
@@ -447,6 +605,55 @@ class DocumentStorageService:
             raise StorageDeletionError(
                 "Unable to delete document."
             ) from exc
+
+    # ========================================================
+    # Delete All Document Versions
+    # ========================================================
+
+    def delete_document_versions(
+        self,
+        storage_keys: list[str],
+    ) -> None:
+        """
+        Delete every registered version object.
+
+        An already-absent object is accepted as deleted,
+        allowing ordinary retries after partial failure.
+
+        The caller must enforce JWT, RBAC and ownership.
+        """
+
+        if not storage_keys:
+            raise StorageValidationError(
+                "No document versions supplied."
+            )
+
+        unique_keys = list(
+            dict.fromkeys(storage_keys)
+        )
+
+        # Validate all keys before deleting any object.
+        for storage_key in unique_keys:
+            self.validate_storage_key(storage_key)
+
+        for storage_key in unique_keys:
+
+            try:
+                self.delete_document(storage_key)
+
+            except DocumentStorageError as exc:
+                logger.exception(
+                    "Multi-version document deletion failed."
+                )
+
+                raise StorageDeletionError(
+                    "Unable to delete all document versions."
+                ) from exc
+
+        logger.info(
+            "All registered document version objects "
+            "deleted and verified."
+        )
 
 
 # ============================================================
