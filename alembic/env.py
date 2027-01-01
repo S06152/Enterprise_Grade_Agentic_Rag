@@ -2,12 +2,12 @@ from logging.config import fileConfig
 
 from alembic import context
 
-from backend.core.database import (
+from src.backend.core.database.database import (
     Base,
     create_database_engine,
 )
 
-import backend.models  # noqa: F401
+import src.backend.model_registry  # noqa: F401
 
 
 # Alembic configuration

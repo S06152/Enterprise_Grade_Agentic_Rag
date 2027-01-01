@@ -1,0 +1,31 @@
+from sqlalchemy import (
+    ForeignKey,
+    String,
+)
+
+from sqlalchemy.orm import Mapped, mapped_column
+
+from src.backend.core.database.database import Base
+
+
+class RolePermission(Base):
+
+    __tablename__ = "role_permissions"
+
+    role_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey(
+            "roles.id",
+            ondelete="CASCADE",
+        ),
+        primary_key=True,
+    )
+
+    permission_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey(
+            "permissions.id",
+            ondelete="CASCADE",
+        ),
+        primary_key=True,
+    )
