@@ -1,32 +1,34 @@
 """
-Supabase Document Storage Service.
-
 Enterprise Grade Agentic RAG Platform
-Phase 3 - Document Ingestion
+Phase 3.4 - Supabase Document Storage Service
 
 Responsibilities:
 - Connect to Supabase Storage
 - Verify private bucket connectivity
-- Upload original documents
-- Download original documents
-- Delete individual documents
-- Delete all document versions
+- Upload validated documents
+- Download private documents
+- Delete individual document objects
+- Delete all registered document versions
 - Verify object deletion
 - Generate unique storage keys
+- Validate storage keys
 - Validate file size and extension
 - Calculate SHA-256 checksums
 
 Security:
 - Supabase credentials remain on the backend
-- Private document storage
+- Private storage bucket
 - No public object URLs
 - FastAPI must enforce JWT, RBAC and ownership
   before invoking storage operations
+
+Full document validation and malware scanning
+are separate ingestion-layer responsibilities.
 """
 
 import hashlib
 import logging
-import mimetypes
+import re
 import uuid
 
 from dataclasses import dataclass
@@ -97,6 +99,32 @@ class DocumentStorageService:
     must be enforced by the calling FastAPI endpoint.
     """
 
+    MIME_TYPES = {
+        "pdf": "application/pdf",
+        "docx": (
+            "application/vnd.openxmlformats-officedocument."
+            "wordprocessingml.document"
+        ),
+        "txt": "text/plain",
+        "csv": "text/csv",
+        "xlsx": (
+            "application/vnd.openxmlformats-officedocument."
+            "spreadsheetml.sheet"
+        ),
+        "pptx": (
+            "application/vnd.openxmlformats-officedocument."
+            "presentationml.presentation"
+        ),
+        "json": "application/json",
+        "png": "image/png",
+        "jpg": "image/jpeg",
+        "jpeg": "image/jpeg",
+    }
+
+    # ========================================================
+    # Initialization
+    # ========================================================
+
     def __init__(
         self,
         client: Optional[Client] = None,
@@ -104,23 +132,9 @@ class DocumentStorageService:
 
         self.settings = get_settings()
 
-        # ====================================================
-        # Validate Configuration
-        # ====================================================
-
         if self.settings.DOCUMENT_STORAGE_PROVIDER != "supabase":
             raise StorageConfigurationError(
                 "Supabase is not the configured storage provider."
-            )
-
-        if not self.settings.SUPABASE_URL:
-            raise StorageConfigurationError(
-                "SUPABASE_URL is not configured."
-            )
-
-        if not self.settings.SUPABASE_SECRET_KEY:
-            raise StorageConfigurationError(
-                "SUPABASE_SECRET_KEY is not configured."
             )
 
         if not self.settings.DOCUMENT_STORAGE_BUCKET:
@@ -128,29 +142,41 @@ class DocumentStorageService:
                 "DOCUMENT_STORAGE_BUCKET is not configured."
             )
 
+        if client is None:
+
+            if not self.settings.SUPABASE_URL:
+                raise StorageConfigurationError(
+                    "SUPABASE_URL is not configured."
+                )
+
+            if not self.settings.SUPABASE_SECRET_KEY:
+                raise StorageConfigurationError(
+                    "SUPABASE_SECRET_KEY is not configured."
+                )
+
+            client = create_client(
+                self.settings.SUPABASE_URL,
+                self.settings.SUPABASE_SECRET_KEY,
+            )
+
+        self.client = client
+
         self.bucket = self.settings.DOCUMENT_STORAGE_BUCKET
 
         self.max_file_size_bytes = (
-            self.settings.MAX_UPLOAD_SIZE_MB
-            * 1024
-            * 1024
+            self.settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
         )
 
-        self.allowed_extensions = {
-            extension.strip().lower()
+        configured_extensions = {
+            extension.strip().lower().lstrip(".")
             for extension in (
                 self.settings.DOCUMENT_ALLOWED_EXTENSIONS.split(",")
             )
             if extension.strip()
         }
 
-        # ====================================================
-        # Initialize Supabase Client
-        # ====================================================
-
-        self.client = client or create_client(
-            self.settings.SUPABASE_URL,
-            self.settings.SUPABASE_SECRET_KEY,
+        self.allowed_extensions = (
+            configured_extensions & set(self.MIME_TYPES)
         )
 
     # ========================================================
@@ -178,7 +204,6 @@ class DocumentStorageService:
             if bucket_name != self.bucket:
                 return False
 
-            # Require an explicitly private bucket.
             if bucket_public is not False:
                 logger.error(
                     "Document storage bucket privacy "
@@ -202,15 +227,18 @@ class DocumentStorageService:
         self,
         filename: str,
         content: bytes,
-    ) -> None:
+        content_type: str | None = None,
+    ) -> str:
         """
-        Validate filename, extension and file size.
+        Validate storage-level requirements.
 
-        Full content validation and malware scanning
-        remain responsibilities of the ingestion layer.
+        Full content validation must already have been
+        performed by DocumentValidationService.
+
+        Returns the expected MIME type.
         """
 
-        if not filename:
+        if not isinstance(filename, str) or not filename:
             raise StorageValidationError(
                 "Filename is required."
             )
@@ -221,6 +249,7 @@ class DocumentStorageService:
             or "\\" in filename
             or "\r" in filename
             or "\n" in filename
+            or "\x00" in filename
         ):
             raise StorageValidationError(
                 "Invalid filename."
@@ -253,6 +282,17 @@ class DocumentStorageService:
                 "Unsupported document file type."
             )
 
+        expected_mime = self.MIME_TYPES[extension]
+
+        if content_type is not None:
+            if content_type != expected_mime:
+                raise StorageValidationError(
+                    "Validated MIME type does not match "
+                    "the document extension."
+                )
+
+        return expected_mime
+
     # ========================================================
     # Checksum
     # ========================================================
@@ -273,14 +313,16 @@ class DocumentStorageService:
     def validate_storage_key(
         storage_key: str,
     ) -> None:
-        """Validate the structure of an internal object key."""
+        """
+        Validate the generated Supabase storage key.
 
-        if not isinstance(storage_key, str):
-            raise StorageValidationError(
-                "Storage key must be a string."
-            )
+        Expected format:
 
-        if not storage_key:
+        users/{owner}/documents/{document}/
+        versions/{version}/{object_uuid}.{extension}
+        """
+
+        if not isinstance(storage_key, str) or not storage_key:
             raise StorageValidationError(
                 "Storage key is required."
             )
@@ -290,21 +332,12 @@ class DocumentStorageService:
                 "Storage key is too long."
             )
 
-        if not storage_key.startswith("users/"):
-            raise StorageValidationError(
-                "Invalid document storage prefix."
-            )
-
         if "\\" in storage_key:
             raise StorageValidationError(
                 "Invalid storage key."
             )
 
         parts = storage_key.split("/")
-
-        # Expected structure:
-        # users/{owner}/documents/{document}/
-        # versions/{version}/{object}.pdf
 
         if len(parts) != 7:
             raise StorageValidationError(
@@ -334,12 +367,12 @@ class DocumentStorageService:
                 "Invalid document storage identifiers."
             ) from exc
 
-        # The generated object name is a UUID hex value
-        # followed by the validated file extension.
-
         object_filename = parts[6]
 
-        if not object_filename or "." not in object_filename:
+        if not re.fullmatch(
+            r"[0-9a-fA-F]{32}\.[a-zA-Z0-9]+",
+            object_filename,
+        ):
             raise StorageValidationError(
                 "Invalid stored object filename."
             )
@@ -357,23 +390,49 @@ class DocumentStorageService:
     ) -> str:
         """Generate a unique object key for a document version."""
 
-        if not owner_user_id or not document_id:
-            raise StorageValidationError(
-                "Document ownership identifiers are required."
+        try:
+            owner_id = str(
+                uuid.UUID(str(owner_user_id))
             )
 
-        if version_number < 1:
+            doc_id = str(
+                uuid.UUID(str(document_id))
+            )
+
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise StorageValidationError(
+                "Invalid document ownership identifiers."
+            ) from exc
+
+        if (
+            not isinstance(version_number, int)
+            or isinstance(version_number, bool)
+            or version_number < 1
+        ):
             raise StorageValidationError(
                 "Version number must be positive."
             )
 
+        if "." not in filename:
+            raise StorageValidationError(
+                "File extension is required."
+            )
+
         extension = filename.rsplit(".", 1)[-1].lower()
+
+        if not re.fullmatch(
+            r"[a-z0-9]+",
+            extension,
+        ):
+            raise StorageValidationError(
+                "Invalid file extension."
+            )
 
         object_id = uuid.uuid4().hex
 
         return (
-            f"users/{owner_user_id}/"
-            f"documents/{document_id}/"
+            f"users/{owner_id}/"
+            f"documents/{doc_id}/"
             f"versions/{version_number}/"
             f"{object_id}.{extension}"
         )
@@ -390,12 +449,14 @@ class DocumentStorageService:
         version_number: int,
         filename: str,
         content: bytes,
+        content_type: str | None = None,
     ) -> StoredDocument:
-        """Upload an authorized document to Supabase Storage."""
+        """Upload a validated document to Supabase Storage."""
 
-        self.validate_file(
-            filename,
-            content,
+        validated_mime = self.validate_file(
+            filename=filename,
+            content=content,
+            content_type=content_type,
         )
 
         storage_key = self.generate_storage_key(
@@ -405,12 +466,9 @@ class DocumentStorageService:
             filename=filename,
         )
 
-        checksum = self.calculate_checksum(content)
+        self.validate_storage_key(storage_key)
 
-        content_type = (
-            mimetypes.guess_type(filename)[0]
-            or "application/octet-stream"
-        )
+        checksum = self.calculate_checksum(content)
 
         try:
             self.client.storage.from_(
@@ -419,7 +477,7 @@ class DocumentStorageService:
                 path=storage_key,
                 file=content,
                 file_options={
-                    "content-type": content_type,
+                    "content-type": validated_mime,
                     "upsert": "false",
                 },
             )
@@ -433,7 +491,7 @@ class DocumentStorageService:
                 bucket=self.bucket,
                 checksum_sha256=checksum,
                 file_size_bytes=len(content),
-                content_type=content_type,
+                content_type=validated_mime,
             )
 
         except Exception as exc:
@@ -490,12 +548,11 @@ class DocumentStorageService:
         storage_key: str,
     ) -> bool:
         """
-        Check whether an object is absent.
+        Verify whether an object is absent.
 
-        Returns True only after checking the complete
-        folder listing.
+        Uses paginated folder listing.
 
-        Storage errors are not treated as successful deletion.
+        Storage failures are not treated as successful deletion.
         """
 
         self.validate_storage_key(storage_key)
@@ -539,7 +596,6 @@ class DocumentStorageService:
                     if object_name == filename:
                         return False
 
-                # End of pagination.
                 if len(objects) < limit:
                     return True
 
@@ -568,16 +624,12 @@ class DocumentStorageService:
         """
         Delete one object and verify its absence.
 
-        This method is used by:
-        - Single-version deletion
-        - Multi-version deletion
-        - Failed upload cleanup
+        Already-absent objects are accepted to support retries.
         """
 
         self.validate_storage_key(storage_key)
 
         try:
-            # Support retries when the object is already absent.
             if self.object_is_absent(storage_key):
                 return
 
@@ -615,12 +667,9 @@ class DocumentStorageService:
         storage_keys: list[str],
     ) -> None:
         """
-        Delete every registered version object.
+        Delete all registered document version objects.
 
-        An already-absent object is accepted as deleted,
-        allowing ordinary retries after partial failure.
-
-        The caller must enforce JWT, RBAC and ownership.
+        All storage keys are validated before deletion.
         """
 
         if not storage_keys:
@@ -632,7 +681,6 @@ class DocumentStorageService:
             dict.fromkeys(storage_keys)
         )
 
-        # Validate all keys before deleting any object.
         for storage_key in unique_keys:
             self.validate_storage_key(storage_key)
 

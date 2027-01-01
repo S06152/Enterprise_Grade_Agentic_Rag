@@ -8,7 +8,13 @@ from backend.api.v1.admin import router as admin_router
 
 from backend.core.config import get_settings
 from backend.api.v1.documents import router as documents_router
+from backend.api.v1.document_processing import (
+    router as document_processing_router,
+)
 
+from backend.api.v1.document_ingestion import (
+    router as document_ingestion_router,
+)
 settings = get_settings()
 
 
@@ -34,7 +40,8 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(admin_router)
     app.include_router(documents_router)
-
+    app.include_router(document_processing_router)
+    app.include_router(document_ingestion_router)
     return app
 
 

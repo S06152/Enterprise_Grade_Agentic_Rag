@@ -1,6 +1,6 @@
 """
 Enterprise Grade Agentic RAG Platform
-Phase 3 - Document Management
+Phase 3 - Document Management and Ingestion
 
 Endpoints:
     GET    /api/v1/documents
@@ -12,25 +12,32 @@ Endpoints:
     GET    /api/v1/documents/{document_id}
 
 Features:
-    - JWT authentication
-    - Document-level RBAC
-    - Admin and Employee ownership rules
-    - PDF upload
-    - Filename search
-    - Document replacement
-    - Version history preservation
-    - Current-version download
-    - Multi-version deletion
-    - SHA-256 integrity verification
+- JWT authentication
+- Document-level RBAC
+- Admin and Employee ownership rules
+- Multi-format document validation
+- SHA-256 duplicate detection
+- Supabase Storage integration
+- Neon PostgreSQL metadata persistence
+- Document versioning
+- Version-specific ingestion jobs
+- Background ingestion execution
+- Filename search
+- Latest-version download
+- Download integrity verification
+- Multi-version deletion
+- Chunk and ingestion-job cleanup
 
-Storage:
-    Original documents: Supabase Storage
-    Document metadata: Neon PostgreSQL
+Supported formats:
+PDF, DOCX, TXT, CSV, XLSX, PPTX,
+JSON, PNG, JPG and JPEG.
+
+Important:
+- FastAPI BackgroundTasks are best-effort.
+- Background processing is not durable across restarts.
+- Kafka ingestion workers belong to Phase 10.
+- ChromaDB indexing belongs to Phase 4.
 """
-
-# ============================================================
-# Standard Library
-# ============================================================
 
 import hashlib
 import io
@@ -40,13 +47,9 @@ import uuid
 from typing import Annotated
 from urllib.parse import quote
 
-
-# ============================================================
-# Third-Party Imports
-# ============================================================
-
 from fastapi import (
     APIRouter,
+    BackgroundTasks,
     Depends,
     File,
     HTTPException,
@@ -57,13 +60,8 @@ from fastapi import (
 
 from fastapi.responses import StreamingResponse
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
-
-
-# ============================================================
-# Application Imports
-# ============================================================
 
 from backend.core.auth_dependencies import get_current_user
 from backend.core.config import get_settings
@@ -75,6 +73,9 @@ from backend.models import (
     DocumentVersion,
     User,
 )
+
+from backend.models.document_chunk import DocumentChunk
+from backend.models.ingestion_job import IngestionJob
 
 from backend.schemas.document import DocumentResponse
 
@@ -91,10 +92,20 @@ from backend.services.document_storage_service import (
     get_document_storage_service,
 )
 
+from backend.services.document_validation_service import (
+    DocumentValidationError,
+    DocumentValidationService,
+    ValidatedDocument,
+)
 
-# ============================================================
-# Configuration
-# ============================================================
+from backend.services.document_ingestion_persistence_service import (
+    DocumentIngestionPersistenceService,
+)
+
+from backend.services.document_ingestion_background_service import (
+    execute_document_ingestion,
+)
+
 
 logger = logging.getLogger(__name__)
 
@@ -132,45 +143,22 @@ Storage = Annotated[
 
 
 # ============================================================
-# PDF Validation
+# Multi-format Validation
 # ============================================================
 
-def read_pdf(
+def read_document(
     file: UploadFile,
-) -> tuple[str, bytes]:
-    """Validate and read a PDF within the configured size limit."""
+) -> ValidatedDocument:
+    """Read and validate an uploaded document."""
 
-    filename = file.filename or ""
-
-    if (
-        not filename
-        or len(filename) > 255
-        or "/" in filename
-        or "\\" in filename
-        or "\r" in filename
-        or "\n" in filename
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid filename.",
-        )
-
-    if not filename.lower().endswith(".pdf"):
-        raise HTTPException(
-            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-            detail="Only PDF files are currently supported.",
-        )
-
-    max_bytes = (
-        settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
-    )
+    max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
 
     try:
         content = file.file.read(max_bytes + 1)
 
     except Exception as exc:
         logger.exception(
-            "Unable to read uploaded PDF."
+            "Unable to read uploaded document."
         )
 
         raise HTTPException(
@@ -181,29 +169,79 @@ def read_pdf(
     finally:
         file.file.close()
 
-    if not content:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Empty files are not allowed.",
-        )
-
     if len(content) > max_bytes:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail="File exceeds the maximum upload size.",
         )
 
-    if not content.startswith(b"%PDF-"):
-        raise HTTPException(
-            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-            detail="Invalid PDF signature.",
+    validator = DocumentValidationService()
+
+    try:
+        return validator.validate(
+            filename=file.filename or "",
+            content=content,
+            declared_content_type=(
+                file.content_type
+                if file.content_type not in (
+                    None,
+                    "",
+                    "application/octet-stream",
+                )
+                else None
+            ),
         )
 
-    return filename, content
+    except DocumentValidationError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=str(exc),
+        ) from exc
 
 
 # ============================================================
-# Storage Upload Helper
+# Duplicate Detection
+# ============================================================
+
+def check_duplicate_document(
+    db: Session,
+    owner_user_id: str,
+    checksum_sha256: str,
+    exclude_document_id: str | None = None,
+) -> None:
+    """Detect identical content within one owner's documents."""
+
+    stmt = (
+        select(DocumentVersion.id)
+        .join(
+            Document,
+            DocumentVersion.document_id == Document.id,
+        )
+        .where(
+            Document.owner_user_id == owner_user_id,
+            DocumentVersion.checksum_sha256 == checksum_sha256,
+        )
+    )
+
+    if exclude_document_id is not None:
+        stmt = stmt.where(
+            Document.id != exclude_document_id
+        )
+
+    existing = db.scalar(stmt.limit(1))
+
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "An identical document already exists "
+                "in your document collection."
+            ),
+        )
+
+
+# ============================================================
+# Storage Upload
 # ============================================================
 
 def save_original(
@@ -211,18 +249,18 @@ def save_original(
     owner_id: str,
     document_id: str,
     version_number: int,
-    filename: str,
-    content: bytes,
+    validated: ValidatedDocument,
 ):
-    """Upload a document to private Supabase Storage."""
+    """Upload validated content to private Supabase Storage."""
 
     try:
         return storage.upload_document(
             owner_user_id=owner_id,
             document_id=document_id,
             version_number=version_number,
-            filename=filename,
-            content=content,
+            filename=validated.filename,
+            content=validated.content,
+            content_type=validated.content_type,
         )
 
     except StorageValidationError as exc:
@@ -243,7 +281,7 @@ def save_original(
 
 
 # ============================================================
-# Storage Cleanup Helper
+# Storage Cleanup
 # ============================================================
 
 def cleanup_object(
@@ -262,7 +300,78 @@ def cleanup_object(
 
 
 # ============================================================
-# List Authorized Documents
+# Ingestion Job
+# ============================================================
+
+def create_document_ingestion_job(
+    db: Session,
+    document_id: str,
+    version_number: int,
+) -> IngestionJob:
+    """Create a version-specific ingestion job."""
+
+    persistence = DocumentIngestionPersistenceService()
+
+    return persistence.create_job(
+        db=db,
+        document_id=document_id,
+        version_number=version_number,
+        max_retries=3,
+    )
+
+
+# ============================================================
+# Background Ingestion
+# ============================================================
+
+def schedule_document_ingestion(
+    background_tasks: BackgroundTasks,
+    document_id: str,
+    version_number: int,
+    job_id: str,
+) -> None:
+    """Schedule ingestion after successful metadata commit."""
+
+    background_tasks.add_task(
+        execute_document_ingestion,
+        document_id=document_id,
+        version_number=version_number,
+        job_id=job_id,
+    )
+
+
+# ============================================================
+# Check Active Ingestion
+# ============================================================
+
+def has_active_ingestion(
+    db: Session,
+    document_id: str,
+) -> bool:
+    """Check whether any version is actively processing."""
+
+    active_statuses = {
+        "validating",
+        "parsing",
+        "extracting",
+        "chunking",
+        "pending_retry",
+    }
+
+    stmt = (
+        select(IngestionJob.id)
+        .where(
+            IngestionJob.document_id == document_id,
+            IngestionJob.status.in_(active_statuses),
+        )
+        .limit(1)
+    )
+
+    return db.scalar(stmt) is not None
+
+
+# ============================================================
+# List Documents
 # ============================================================
 
 @router.get(
@@ -274,7 +383,7 @@ def list_documents(
     current_user: CurrentUser,
     db: Database,
 ):
-    """List documents authorized for the current user."""
+    """List authorized documents."""
 
     stmt = get_authorized_documents_query(
         db=db,
@@ -286,7 +395,7 @@ def list_documents(
 
 
 # ============================================================
-# Search Authorized Documents
+# Search Documents
 # ============================================================
 
 @router.get(
@@ -307,7 +416,7 @@ def search_documents(
         le=100,
     ),
 ):
-    """Search accessible document filenames."""
+    """Search authorized document filenames."""
 
     query_text = q.strip()
 
@@ -347,7 +456,7 @@ def search_documents(
 
 
 # ============================================================
-# Upload New Document
+# Upload Document
 # ============================================================
 
 @router.post(
@@ -355,12 +464,13 @@ def search_documents(
     status_code=status.HTTP_201_CREATED,
 )
 def upload_document(
+    background_tasks: BackgroundTasks,
     current_user: CurrentUser,
     db: Database,
     storage: Storage,
     file: UploadFile = File(...),
 ):
-    """Upload a new authorized PDF document."""
+    """Upload a document and create its ingestion job."""
 
     require_permission(
         db=db,
@@ -368,7 +478,13 @@ def upload_document(
         permission_name=DocumentPermission.UPLOAD.value,
     )
 
-    filename, content = read_pdf(file)
+    validated = read_document(file)
+
+    check_duplicate_document(
+        db=db,
+        owner_user_id=str(current_user.id),
+        checksum_sha256=validated.checksum_sha256,
+    )
 
     document_id = str(uuid.uuid4())
     owner_id = str(current_user.id)
@@ -378,16 +494,17 @@ def upload_document(
         owner_id=owner_id,
         document_id=document_id,
         version_number=1,
-        filename=filename,
-        content=content,
+        validated=validated,
     )
+
+    committed = False
 
     try:
         document = Document(
             id=document_id,
             owner_user_id=owner_id,
-            filename=filename,
-            file_type="application/pdf",
+            filename=validated.filename,
+            file_type=validated.content_type,
             storage_key=stored.storage_key,
             document_metadata={
                 "storage_provider": "supabase",
@@ -404,7 +521,7 @@ def upload_document(
             version_number=1,
             storage_bucket=stored.bucket,
             storage_key=stored.storage_key,
-            original_filename=filename,
+            original_filename=validated.filename,
             mime_type=stored.content_type,
             file_size_bytes=stored.file_size_bytes,
             checksum_sha256=stored.checksum_sha256,
@@ -415,7 +532,18 @@ def upload_document(
         db.flush()
 
         db.add(version)
+        db.flush()
+
+        job = create_document_ingestion_job(
+            db=db,
+            document_id=document_id,
+            version_number=1,
+        )
+
+        job_id = str(job.id)
+
         db.commit()
+        committed = True
 
     except Exception as exc:
         db.rollback()
@@ -424,29 +552,44 @@ def upload_document(
             "Document upload metadata persistence failed."
         )
 
-        cleanup_object(
-            storage,
-            stored.storage_key,
-        )
+        if not committed:
+            cleanup_object(
+                storage,
+                stored.storage_key,
+            )
 
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Unable to save document metadata.",
+            detail=(
+                "Unable to save document metadata "
+                "and ingestion job."
+            ),
         ) from exc
+
+    schedule_document_ingestion(
+        background_tasks=background_tasks,
+        document_id=document_id,
+        version_number=1,
+        job_id=job_id,
+    )
 
     return {
         "document_id": document_id,
         "version_number": 1,
-        "filename": filename,
+        "filename": validated.filename,
         "file_size_bytes": stored.file_size_bytes,
         "checksum_sha256": stored.checksum_sha256,
         "processing_status": "uploaded",
-        "message": "Document uploaded successfully.",
+        "ingestion_job_id": job_id,
+        "message": (
+            "Document uploaded successfully. "
+            "Ingestion processing has been requested."
+        ),
     }
 
 
 # ============================================================
-# Replace Existing Document
+# Replace Document
 # ============================================================
 
 @router.put(
@@ -455,12 +598,13 @@ def upload_document(
 )
 def replace_document(
     document_id: str,
+    background_tasks: BackgroundTasks,
     current_user: CurrentUser,
     db: Database,
     storage: Storage,
     file: UploadFile = File(...),
 ):
-    """Replace the current PDF while preserving previous versions."""
+    """Replace a document while preserving version history."""
 
     require_permission(
         db=db,
@@ -468,21 +612,18 @@ def replace_document(
         permission_name=DocumentPermission.UPDATE.value,
     )
 
-    filename, content = read_pdf(file)
+    validated = read_document(file)
 
     stored = None
+    committed = False
 
     try:
-        # Authorization must happen before storage operations.
-
         authorized_document = get_authorized_document(
             db=db,
             user_id=current_user.id,
             document_id=document_id,
             permission_name=DocumentPermission.UPDATE.value,
         )
-
-        # Lock the logical document during version allocation.
 
         stmt = (
             select(Document)
@@ -500,29 +641,62 @@ def replace_document(
                 detail="Document not found.",
             )
 
-        latest_version = db.scalar(
-            select(
-                func.max(DocumentVersion.version_number)
-            ).where(
+        if has_active_ingestion(
+            db=db,
+            document_id=str(document.id),
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "Document processing is in progress. "
+                    "Please retry replacement after processing."
+                ),
+            )
+
+        current_version = db.scalar(
+            select(DocumentVersion)
+            .where(
                 DocumentVersion.document_id == document.id
             )
+            .order_by(
+                DocumentVersion.version_number.desc()
+            )
+            .limit(1)
         )
 
-        if latest_version is None:
+        if current_version is None:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Document version history is missing.",
             )
 
-        new_version_number = latest_version + 1
+        if (
+            current_version.checksum_sha256
+            == validated.checksum_sha256
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "Replacement file is identical "
+                    "to the current document version."
+                ),
+            )
+
+        check_duplicate_document(
+            db=db,
+            owner_user_id=str(document.owner_user_id),
+            checksum_sha256=validated.checksum_sha256,
+            exclude_document_id=str(document.id),
+        )
+
+        new_version_number = current_version.version_number + 1
 
         stored = save_original(
             storage=storage,
             owner_id=str(document.owner_user_id),
             document_id=str(document.id),
             version_number=new_version_number,
-            filename=filename,
-            content=content,
+            validated=validated,
         )
 
         new_version = DocumentVersion(
@@ -531,14 +705,14 @@ def replace_document(
             version_number=new_version_number,
             storage_bucket=stored.bucket,
             storage_key=stored.storage_key,
-            original_filename=filename,
+            original_filename=validated.filename,
             mime_type=stored.content_type,
             file_size_bytes=stored.file_size_bytes,
             checksum_sha256=stored.checksum_sha256,
             processing_status="uploaded",
         )
 
-        document.filename = filename
+        document.filename = validated.filename
         document.file_type = stored.content_type
         document.storage_key = stored.storage_key
 
@@ -552,12 +726,23 @@ def replace_document(
         }
 
         db.add(new_version)
+        db.flush()
+
+        job = create_document_ingestion_job(
+            db=db,
+            document_id=str(document.id),
+            version_number=new_version_number,
+        )
+
+        job_id = str(job.id)
+
         db.commit()
+        committed = True
 
     except HTTPException:
         db.rollback()
 
-        if stored is not None:
+        if stored is not None and not committed:
             cleanup_object(
                 storage,
                 stored.storage_key,
@@ -568,7 +753,7 @@ def replace_document(
     except Exception as exc:
         db.rollback()
 
-        if stored is not None:
+        if stored is not None and not committed:
             cleanup_object(
                 storage,
                 stored.storage_key,
@@ -583,17 +768,28 @@ def replace_document(
             detail="Unable to replace document.",
         ) from exc
 
+    schedule_document_ingestion(
+        background_tasks=background_tasks,
+        document_id=document_id,
+        version_number=new_version_number,
+        job_id=job_id,
+    )
+
     return {
         "document_id": document_id,
         "version_number": new_version_number,
-        "filename": filename,
+        "filename": validated.filename,
         "processing_status": "uploaded",
-        "message": "Document replaced successfully.",
+        "ingestion_job_id": job_id,
+        "message": (
+            "Document replaced successfully. "
+            "Ingestion processing has been requested."
+        ),
     }
 
 
 # ============================================================
-# Download Current Document
+# Download Document
 # ============================================================
 
 @router.get(
@@ -682,7 +878,7 @@ def download_document(
 
 
 # ============================================================
-# Delete Authorized Document and All Versions
+# Delete Document and All Versions
 # ============================================================
 
 @router.delete(
@@ -695,25 +891,7 @@ def delete_document(
     db: Database,
     storage: Storage,
 ):
-    """
-    Delete an authorized document and all registered versions.
-
-    This implementation:
-    - Enforces JWT/RBAC/ownership.
-    - Locks the logical document.
-    - Deletes all registered Supabase objects.
-    - Verifies deletion through the storage service.
-    - Removes version and document metadata.
-    - Supports retry after ordinary storage failures.
-
-    Note:
-    This is not a distributed atomic transaction.
-    Crash recovery and reconciliation remain future hardening.
-    """
-
-    # ========================================================
-    # Step 1: Verify Authorization
-    # ========================================================
+    """Delete an authorized document and all registered versions."""
 
     authorized_document = get_authorized_document(
         db=db,
@@ -721,10 +899,6 @@ def delete_document(
         document_id=document_id,
         permission_name=DocumentPermission.DELETE.value,
     )
-
-    # ========================================================
-    # Step 2: Lock Logical Document
-    # ========================================================
 
     try:
         stmt = (
@@ -738,16 +912,22 @@ def delete_document(
         document = db.scalar(stmt)
 
         if document is None:
-            db.rollback()
-
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Document not found.",
             )
 
-        # ====================================================
-        # Step 3: Retrieve All Versions
-        # ====================================================
+        if has_active_ingestion(
+            db=db,
+            document_id=str(document.id),
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "Document processing is in progress. "
+                    "Please retry deletion after processing."
+                ),
+            )
 
         versions = db.scalars(
             select(DocumentVersion)
@@ -760,32 +940,22 @@ def delete_document(
         ).all()
 
         if not versions:
-            db.rollback()
-
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Document version metadata is missing.",
             )
-
-        # ====================================================
-        # Step 4: Validate Storage Metadata
-        # ====================================================
 
         storage_keys = []
 
         for version in versions:
 
             if version.storage_bucket != storage.bucket:
-                db.rollback()
-
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail="Document storage bucket mismatch.",
                 )
 
             if not version.storage_key:
-                db.rollback()
-
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail="Invalid document version storage key.",
@@ -794,16 +964,12 @@ def delete_document(
             storage_keys.append(version.storage_key)
 
         if document.storage_key not in storage_keys:
-            db.rollback()
-
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Current document version is inconsistent.",
             )
 
-        # ====================================================
-        # Step 5: Delete All Supabase Objects
-        # ====================================================
+        # Delete and verify Supabase objects.
 
         try:
             storage.delete_document_versions(
@@ -811,8 +977,6 @@ def delete_document(
             )
 
         except DocumentStorageError as exc:
-            db.rollback()
-
             logger.exception(
                 "Multi-version storage deletion failed "
                 "for document %s",
@@ -827,24 +991,30 @@ def delete_document(
                 ),
             ) from exc
 
-        # ====================================================
-        # Step 6: Delete Version Metadata
-        # ====================================================
+        # Remove dependent metadata.
+
+        db.execute(
+            delete(DocumentChunk)
+            .where(
+                DocumentChunk.document_id == document.id
+            )
+        )
+
+        db.execute(
+            delete(IngestionJob)
+            .where(
+                IngestionJob.document_id == document.id
+            )
+        )
+
+        db.flush()
 
         for version in versions:
             db.delete(version)
 
         db.flush()
 
-        # ====================================================
-        # Step 7: Delete Parent Document
-        # ====================================================
-
         db.delete(document)
-
-        # ====================================================
-        # Step 8: Commit
-        # ====================================================
 
         db.commit()
 

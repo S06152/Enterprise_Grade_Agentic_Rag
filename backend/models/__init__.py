@@ -14,7 +14,8 @@ from backend.models.document import Document
 from backend.models.document_version import DocumentVersion
 from backend.models.password_reset import PasswordResetToken
 from backend.models.revoked_token import RevokedToken
-
+from backend.models.document_chunk import DocumentChunk
+from backend.models.ingestion_job import IngestionJob
 
 __all__ = [
     "User",
@@ -26,4 +27,6 @@ __all__ = [
     "DocumentVersion",
     "PasswordResetToken",
     "RevokedToken",
+    "DocumentChunk",
+    "IngestionJob"
 ]

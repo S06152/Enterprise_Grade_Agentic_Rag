@@ -27,3 +27,12 @@ PyJWT>=2.9,<3.0
 zxcvbn==4.5.0
 supabase
 python-multipart
+pypdf
+python-docx
+openpyxl
+python-pptx
+Pillow
+langchain-core
+pytesseract
+langchain-text-splitters
+PyMuPDF
