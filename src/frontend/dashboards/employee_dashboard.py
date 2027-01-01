@@ -15,8 +15,8 @@ import html
 
 import streamlit as st
 
-from frontend.main_page import show_main_page
-from frontend.documents.rbac_page import show_authorized_documents
+from main_page import show_main_page
+from documents.rbac_page import show_authorized_documents
 
 
 # ==================================================
