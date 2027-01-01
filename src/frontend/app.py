@@ -2,8 +2,8 @@ import os
 
 import requests
 import streamlit as st
-from frontend.authentication.auth_page import show_auth_page
-from frontend.dashboards.role_dashboard import show_role_dashboard
+from authentication.auth_page import show_auth_page
+from dashboards.role_dashboard import show_role_dashboard
 
 
 # ============================================================
