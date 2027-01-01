@@ -320,7 +320,9 @@ class DocumentParserService:
                 paragraph.style.name
                 if paragraph.style is not None
                 else "Unknown"
-   cument(
+            )
+            documents.append(
+                Document(
                     page_content=text,
                     metadata={
                         "paragraph_number": paragraph_number,
@@ -373,7 +375,8 @@ class DocumentParserService:
     @staticmethod
     def _parse_text(
         content: bytes,
-    ) -> list"""Extract UTF-8 text."""
+    ) -> list[Document]:
+        """Extract UTF-8 text."""
 
         text = content.decode(
             "utf-8-sig"
@@ -398,7 +401,8 @@ class DocumentParserService:
     @staticmethod
     def _parse_csv(
         content: bytes,
-    ) -> list"""Extract CSV rows with row and column metadata."""
+    ) -> list[Document]:
+        """Extract CSV rows with row and column metadata."""
 
         text = content.decode(
             "utf-8-sig"
@@ -446,7 +450,8 @@ class DocumentParserService:
     @staticmethod
     def _parse_xlsx(
         content: bytes,
-    ) -> list"""Extract Excel worksheet data."""
+    ) -> list[Document]:
+        """Extract Excel worksheet data."""
 
         workbook = load_workbook(
             io.BytesIO(content),
@@ -505,7 +510,8 @@ class DocumentParserService:
     @staticmethod
     def _parse_pptx(
         content: bytes,
-    ) -> list"""Extract PowerPoint slide text and tables."""
+    ) -> list[Document]:
+        """Extract PowerPoint slide text and tables."""
 
         presentation = Presentation(
             io.BytesIO(content)
@@ -584,7 +590,8 @@ class DocumentParserService:
     @staticmethod
     def _parse_json(
         content: bytes,
-    ) -> list"""Extract structured JSON content."""
+    ) -> list[Document]:
+        """Extract structured JSON content."""
 
         data = json.loads(
             content.decode("utf-8-sig")

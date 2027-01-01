@@ -186,7 +186,7 @@ class DocumentChunkingService:
             )
 
         if not isinstance(document_id, str) or not document_id:
-            ngError(
+            raise DocumentChunkingError(
                 "Document ID is required."
             )
 

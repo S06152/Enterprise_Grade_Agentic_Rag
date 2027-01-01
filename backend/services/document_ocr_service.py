@@ -352,7 +352,8 @@ class DocumentOCRService:
                     if (
                         estimated_width * estimated_height
                         > self.MAX_IMAGE_PIXELS
-       raise DocumentOCRError(
+                    ):
+                        raise DocumentOCRError(
                             "Rendered PDF page exceeds "
                             "the OCR pixel limit."
                         )
@@ -470,7 +471,8 @@ class DocumentOCRService:
         *,
         filename: str,
         content: bytes,
-    ) -> list"""OCR supported images embedded in Office documents."""
+    ) -> list[Document]:
+        """OCR supported images embedded in Office documents."""
 
         if not isinstance(filename, str) or not filename:
             raise DocumentOCRError(
