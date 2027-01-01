@@ -19,10 +19,10 @@ from typing import Callable
 
 import requests
 import streamlit as st
-from src.frontend.documents.document_upload import show_document_upload
-from src.frontend.styles.dashboard_styles import apply_dashboard_styles
-from src.frontend.password_management.change_password import show_change_password
-from src.frontend.documents.rbac_page import show_authorized_documents
+from frontend.documents.document_upload import show_document_upload
+from frontend.styles.dashboard_styles import apply_dashboard_styles
+from frontend.password_management.change_password import show_change_password
+from frontend.documents.rbac_page import show_authorized_documents
 
 
 # ============================================================

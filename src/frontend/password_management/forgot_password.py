@@ -13,7 +13,7 @@ Workflow:
 import requests
 import streamlit as st
 
-from src.frontend.password_management.password_strength import (
+from frontend.password_management.password_strength import (
     PASSWORD_HINT,
     validate_password,
     show_password_strength,

@@ -1,13 +1,13 @@
 import requests
 import streamlit as st
 
-from src.frontend.password_management.password_strength import (
+from frontend.password_management.password_strength import (
     PASSWORD_HINT,
     validate_password,
     show_password_strength,
 )
 
-from src.frontend.password_management.forgot_password import (
+from frontend.password_management.forgot_password import (
     show_forgot_password_page,
     clear_password_reset_state,
 )

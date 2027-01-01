@@ -20,9 +20,9 @@ from typing import Callable
 import requests
 import streamlit as st
 
-from src.frontend.styles.dashboard_styles import apply_dashboard_styles
-from src.frontend.main_page import show_main_page
-from src.frontend.documents.rbac_page import show_authorized_documents
+from frontend.styles.dashboard_styles import apply_dashboard_styles
+from frontend.main_page import show_main_page
+from frontend.documents.rbac_page import show_authorized_documents
 
 
 # ==================================================
