@@ -27,6 +27,10 @@ This service does not:
 - Write to ChromaDB
 """
 
+# ============================================================
+# Standard Library
+# ============================================================
+
 import hashlib
 import logging
 
@@ -34,7 +38,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+
+# ============================================================
+# Third-Party Imports
+# ============================================================
+
 from langchain_core.documents import Document
+
+
+# ============================================================
+# Application Imports
+# ============================================================
 
 from backend.services.document_parser_service import (
     DocumentParserService,
@@ -51,6 +65,10 @@ from backend.services.document_ocr_service import (
     DocumentOCRError,
 )
 
+
+# ============================================================
+# Configuration
+# ============================================================
 
 logger = logging.getLogger(__name__)
 
@@ -362,8 +380,16 @@ class DocumentIngestionService:
             Path(filename).suffix.lower().lstrip(".")
         )
 
+        # ====================================================
+        # Validate Supported Format
+        # ====================================================
+
         supported_extensions = (
-                  if extension not in supported_extensions:
+            self.IMAGE_EXTENSIONS
+            | self.PARSER_EXTENSIONS
+        )
+
+        if extension not in supported_extensions:
             raise DocumentExtractionError(
                 "Unsupported document format."
             )
