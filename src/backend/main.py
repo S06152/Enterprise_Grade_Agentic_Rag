@@ -15,6 +15,9 @@ from src.backend.ingestion.api.document_processing import (
 from src.backend.ingestion.api.document_ingestion import (
     router as document_ingestion_router,
 )
+from src.backend.vector_store.api.vector_search import (
+    router as vector_search_router,
+)
 settings = get_settings()
 
 
@@ -42,6 +45,7 @@ def create_app() -> FastAPI:
     app.include_router(documents_router)
     app.include_router(document_processing_router)
     app.include_router(document_ingestion_router)
+    app.include_router(vector_search_router)
     return app
 
 

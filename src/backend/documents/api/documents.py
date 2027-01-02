@@ -1,6 +1,8 @@
 """
 Enterprise Grade Agentic RAG Platform
+
 Phase 3 - Document Management and Ingestion
+Phase 4 - pgvector Document Lifecycle Integration
 
 Endpoints:
     GET    /api/v1/documents
@@ -27,17 +29,18 @@ Features:
 - Download integrity verification
 - Multi-version deletion
 - Chunk and ingestion-job cleanup
-
-Supported formats:
-PDF, DOCX, TXT, CSV, XLSX, PPTX,
-JSON, PNG, JPG and JPEG.
+- pgvector embedding cleanup on replacement and deletion
 
 Important:
 - FastAPI BackgroundTasks are best-effort.
 - Background processing is not durable across restarts.
 - Kafka ingestion workers belong to Phase 10.
-- ChromaDB indexing belongs to Phase 4.
+- Phase 4 uses Neon PostgreSQL + pgvector.
 """
+
+# ============================================================
+# Standard Library
+# ============================================================
 
 import hashlib
 import io
@@ -46,6 +49,11 @@ import uuid
 
 from typing import Annotated
 from urllib.parse import quote
+
+
+# ============================================================
+# FastAPI Imports
+# ============================================================
 
 from fastapi import (
     APIRouter,
@@ -60,13 +68,30 @@ from fastapi import (
 
 from fastapi.responses import StreamingResponse
 
+
+# ============================================================
+# SQLAlchemy Imports
+# ============================================================
+
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from src.backend.authentication.dependencies.auth_dependencies import get_current_user
+
+# ============================================================
+# Application Imports
+# ============================================================
+
+from src.backend.authentication.dependencies.auth_dependencies import (
+    get_current_user,
+)
+
 from src.backend.core.config import get_settings
+
 from src.backend.core.database.database import get_db
-from src.backend.authorization.services.rbac import DocumentPermission
+
+from src.backend.authorization.services.rbac import (
+    DocumentPermission,
+)
 
 from src.backend.model_registry import (
     Document,
@@ -75,7 +100,12 @@ from src.backend.model_registry import (
 )
 
 from src.backend.ingestion.models.document_chunk import DocumentChunk
+
 from src.backend.ingestion.models.ingestion_job import IngestionJob
+
+from src.backend.vector_store.models.document_embedding import (
+    DocumentEmbedding,
+)
 
 from src.backend.documents.schemas.document import DocumentResponse
 
@@ -106,6 +136,10 @@ from src.backend.ingestion.services.lifecycle.document_ingestion_background_serv
     execute_document_ingestion,
 )
 
+
+# ============================================================
+# Configuration
+# ============================================================
 
 logger = logging.getLogger(__name__)
 
@@ -736,6 +770,24 @@ def replace_document(
 
         job_id = str(job.id)
 
+        # ====================================================
+        # Phase 4 - Remove Previous Version Embeddings
+        # ====================================================
+
+        db.execute(
+            delete(DocumentEmbedding).where(
+                DocumentEmbedding.document_id == document.id,
+                DocumentEmbedding.document_version_id
+                == current_version.id,
+            )
+        )
+
+        db.flush()
+
+        # ====================================================
+        # Commit Metadata and Vector Lifecycle Changes
+        # ====================================================
+
         db.commit()
         committed = True
 
@@ -948,7 +1000,6 @@ def delete_document(
         storage_keys = []
 
         for version in versions:
-
             if version.storage_bucket != storage.bucket:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
@@ -969,7 +1020,9 @@ def delete_document(
                 detail="Current document version is inconsistent.",
             )
 
-        # Delete and verify Supabase objects.
+        # ====================================================
+        # Delete and Verify Supabase Objects
+        # ====================================================
 
         try:
             storage.delete_document_versions(
@@ -991,28 +1044,52 @@ def delete_document(
                 ),
             ) from exc
 
-        # Remove dependent metadata.
+        # ====================================================
+        # Phase 4 - Delete All Document Embeddings
+        # ====================================================
 
         db.execute(
-            delete(DocumentChunk)
-            .where(
+            delete(DocumentEmbedding).where(
+                DocumentEmbedding.document_id == document.id
+            )
+        )
+
+        db.flush()
+
+        # ====================================================
+        # Phase 3 - Delete Document Chunks
+        # ====================================================
+
+        db.execute(
+            delete(DocumentChunk).where(
                 DocumentChunk.document_id == document.id
             )
         )
 
+        # ====================================================
+        # Phase 3 - Delete Ingestion Jobs
+        # ====================================================
+
         db.execute(
-            delete(IngestionJob)
-            .where(
+            delete(IngestionJob).where(
                 IngestionJob.document_id == document.id
             )
         )
 
         db.flush()
 
+        # ====================================================
+        # Delete Document Versions
+        # ====================================================
+
         for version in versions:
             db.delete(version)
 
         db.flush()
+
+        # ====================================================
+        # Delete Parent Document
+        # ====================================================
 
         db.delete(document)
 

@@ -1,38 +1,42 @@
 """
 Enterprise Grade Agentic RAG Platform
-Phase 3.9 - Document Processing Service
+
+Phase 3 + Phase 4 - Document Processing Service
 
 Responsibilities:
-- Retrieve stored documents from Supabase
-- Verify SHA-256 checksums and file sizes
-- Validate document/version/job relationships
-- Coordinate LangChain parsing, OCR and chunking
-- Persist extracted chunks in Neon PostgreSQL
-- Update ingestion processing status
-- Record processing failures
-- Support basic retry processing
-- Prevent simultaneous processing of the same job
+- Retrieve stored documents from Supabase.
+- Verify SHA-256 checksums and file sizes.
+- Validate document, version and ingestion-job relationships.
+- Coordinate LangChain parsing, OCR and chunking.
+- Generate 384-dimensional MiniLM embeddings.
+- Persist document chunks in Neon PostgreSQL.
+- Persist embeddings using PostgreSQL pgvector.
+- Update ingestion processing status.
+- Record processing failures.
+- Support existing basic retry processing.
+- Prevent simultaneous processing of the same job.
 
 Security:
-- FastAPI must enforce JWT and RBAC
-- Document ownership is verified against Neon
-- Storage keys are never treated as authorization
-- Tenant context must originate from trusted backend data
+- FastAPI must enforce JWT and RBAC.
+- Document ownership is verified against Neon PostgreSQL.
+- Storage keys are never treated as authorization.
+- Tenant context must originate from trusted backend data.
 
-AI framework:
-- LangChain
+AI Framework:
+    LangChain
 
-Agent orchestration:
-- LangGraph in later phases
+Vector Database:
+    Neon PostgreSQL + pgvector
+
+Transaction Management:
+    The processing service controls database commits.
 
 Excluded:
 - Worker leases
 - Worker heartbeats
 - Advanced retry scheduling
-- Migration 008
-- ChromaDB indexing
-
-Phase 4 handles embeddings and vector indexing.
+- Kafka workers
+- ChromaDB
 """
 
 # ============================================================
@@ -56,8 +60,14 @@ from sqlalchemy.orm import Session
 # ============================================================
 
 from src.backend.documents.models.document import Document
-from src.backend.documents.models.document_version import DocumentVersion
-from src.backend.ingestion.models.ingestion_job import IngestionJob
+
+from src.backend.documents.models.document_version import (
+    DocumentVersion,
+)
+
+from src.backend.ingestion.models.ingestion_job import (
+    IngestionJob,
+)
 
 from src.backend.documents.services.document_storage_service import (
     DocumentStorageService,
@@ -69,6 +79,14 @@ from src.backend.ingestion.services.document_ingestion_service import (
 
 from src.backend.ingestion.services.lifecycle.document_ingestion_persistence_service import (
     DocumentIngestionPersistenceService,
+)
+
+from src.backend.embedding.embedding_service import (
+    EmbeddingService,
+)
+
+from src.backend.vector_store.vector_store_service import (
+    VectorStoreService,
 )
 
 
@@ -93,11 +111,12 @@ class DocumentProcessingServiceError(Exception):
 
 class DocumentProcessingService:
     """
-    Coordinate document extraction, chunking and persistence.
+    Coordinate document extraction, chunking,
+    embedding generation and PostgreSQL persistence.
 
     This service processes an existing document version.
 
-    It does not create new documents or versions.
+    It does not create new documents or document versions.
 
     The calling endpoint or trusted backend execution path
     must enforce document permissions.
@@ -117,6 +136,8 @@ class DocumentProcessingService:
         storage: DocumentStorageService,
         ingestion: DocumentIngestionService | None = None,
         persistence: DocumentIngestionPersistenceService | None = None,
+        embedding: EmbeddingService | None = None,
+        vector_store: VectorStoreService | None = None,
     ) -> None:
 
         self.storage = storage
@@ -132,6 +153,36 @@ class DocumentProcessingService:
             if persistence is not None
             else DocumentIngestionPersistenceService()
         )
+
+        # Lazy initialization prevents MiniLM from loading
+        # during FastAPI application startup.
+
+        self.embedding = embedding
+        self.vector_store = vector_store
+
+    # ========================================================
+    # Embedding Service Provider
+    # ========================================================
+
+    def _get_embedding_service(self) -> EmbeddingService:
+        """Initialize the embedding service when required."""
+
+        if self.embedding is None:
+            self.embedding = EmbeddingService()
+
+        return self.embedding
+
+    # ========================================================
+    # Vector Store Provider
+    # ========================================================
+
+    def _get_vector_store(self) -> VectorStoreService:
+        """Initialize the pgvector service when required."""
+
+        if self.vector_store is None:
+            self.vector_store = VectorStoreService()
+
+        return self.vector_store
 
     # ========================================================
     # Validate Document, Version and Job
@@ -248,7 +299,7 @@ class DocumentProcessingService:
             )
 
         # ====================================================
-        # Verify File Metadata
+        # Verify File Size
         # ====================================================
 
         if (
@@ -258,6 +309,10 @@ class DocumentProcessingService:
             raise DocumentProcessingServiceError(
                 "Invalid stored document file size."
             )
+
+        # ====================================================
+        # Verify Checksum Metadata
+        # ====================================================
 
         if (
             not isinstance(version.checksum_sha256, str)
@@ -417,11 +472,14 @@ class DocumentProcessingService:
         4. Update processing status.
         5. Execute LangChain parsing and OCR.
         6. Generate LangChain chunks.
-        7. Persist chunks in Neon.
-        8. Mark processing completed.
+        7. Generate MiniLM embeddings.
+        8. Persist chunks in Neon PostgreSQL.
+        9. Upsert embeddings using pgvector.
+        10. Mark processing completed.
+        11. Commit chunks, embeddings and final status.
 
         Returns:
-            Number of persisted document chunks.
+            Number of persisted and indexed document chunks.
 
         Note:
             tenant_id must come from trusted backend context.
@@ -475,7 +533,7 @@ class DocumentProcessingService:
             ) from exc
 
         # ====================================================
-        # Step 2: Execute Processing
+        # Step 2: Execute Processing and Indexing
         # ====================================================
 
         try:
@@ -560,24 +618,101 @@ class DocumentProcessingService:
             )
 
             # =================================================
-            # Persist Chunks
+            # Phase 4 - Prepare Chunk Text
+            # =================================================
+
+            chunk_texts = [
+                chunk.page_content
+                for chunk in result.chunks
+            ]
+
+            # =================================================
+            # Phase 4 - Prepare Chunk IDs
+            # =================================================
+
+            chunk_ids = [
+                str(chunk.metadata["chunk_id"])
+                for chunk in result.chunks
+            ]
+
+            if len(set(chunk_ids)) != len(chunk_ids):
+                raise DocumentProcessingServiceError(
+                    "Duplicate chunk identifiers detected."
+                )
+
+            # =================================================
+            # Phase 4 - Generate MiniLM Embeddings
+            # =================================================
+
+            embeddings = (
+                self._get_embedding_service().embed_documents(
+                    chunk_texts
+                )
+            )
+
+            # =================================================
+            # Verify Embedding Count
+            # =================================================
+
+            if len(embeddings) != len(chunk_ids):
+                raise DocumentProcessingServiceError(
+                    "Embedding count does not match chunk count."
+                )
+
+            # =================================================
+            # Persist Chunks Without Finalizing
             # =================================================
 
             chunk_count = self.persistence.save_chunks(
                 db=db,
                 result=result,
                 job_id=job_id,
+                finalize_processing=False,
             )
 
-            # save_chunks() updates the job and version
-            # status to "processed".
-            #
-            # Commit chunks and completed status together.
+            # =================================================
+            # Phase 4 - Upsert Embeddings
+            # =================================================
+
+            indexed_count = (
+                self._get_vector_store().upsert_vectors(
+                    db=db,
+                    chunk_ids=chunk_ids,
+                    embeddings=embeddings,
+                )
+            )
+
+            # =================================================
+            # Verify Indexing Count
+            # =================================================
+
+            if indexed_count != chunk_count:
+                raise DocumentProcessingServiceError(
+                    "Vector indexing count does not match "
+                    "persisted chunk count."
+                )
+
+            # =================================================
+            # Finalize Processing
+            # =================================================
+
+            self.persistence.update_status(
+                db=db,
+                job_id=job_id,
+                new_status="processed",
+            )
+
+            # =================================================
+            # Commit PostgreSQL Transaction
+            # =================================================
+
+            # Chunks, embeddings and completed status are
+            # committed together.
 
             db.commit()
 
             logger.info(
-                "Document processing completed: "
+                "Document processing and indexing completed: "
                 "document_id=%s version=%s chunks=%s",
                 document_id,
                 version_number,
@@ -595,7 +730,7 @@ class DocumentProcessingService:
             db.rollback()
 
             logger.exception(
-                "Document processing failed: "
+                "Document processing or indexing failed: "
                 "document_id=%s version=%s job_id=%s",
                 document_id,
                 version_number,
@@ -612,7 +747,8 @@ class DocumentProcessingService:
                     db=db,
                     job_id=job_id,
                     error_message=(
-                        "Document extraction or processing failed."
+                        "Document extraction, processing "
+                        "or vector indexing failed."
                     ),
                 )
 

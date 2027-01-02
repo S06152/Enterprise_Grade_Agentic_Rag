@@ -6,7 +6,7 @@ Stores extracted and chunked document content.
 
 Original documents: Supabase Storage
 Chunk metadata and text: Neon PostgreSQL
-Vectors: ChromaDB (Phase 4)
+Vectors: Neon PostgreSQL + pgvector (Phase 4)
 """
 
 # ============================================================

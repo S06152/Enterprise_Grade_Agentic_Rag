@@ -236,6 +236,41 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+        # ==================================================
+    # Phase 4 - Embedding Configuration
+    # ==================================================
+
+    # Approved Hugging Face embedding model.
+    EMBEDDING_MODEL_NAME: str = (
+        "sentence-transformers/all-MiniLM-L6-v2"
+    )
+
+    # Required embedding vector dimensions.
+    EMBEDDING_DIMENSIONS: int = Field(
+        default=384,
+        ge=384,
+        le=384,
+    )
+
+    # Number of documents processed in each embedding batch.
+    EMBEDDING_BATCH_SIZE: int = Field(
+        default=16,
+        ge=1,
+        le=128,
+    )
+
+    # Maximum embedding attempts, including the first attempt.
+    EMBEDDING_MAX_RETRIES: int = Field(
+        default=3,
+        ge=1,
+        le=5,
+    )
+
+    # Embedding model version identifier.
+    EMBEDDING_MODEL_VERSION: str = "all-MiniLM-L6-v2"
+
+
+
 
 # ==================================================
 # Cached Settings

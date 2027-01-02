@@ -36,3 +36,17 @@ langchain-core
 pytesseract
 langchain-text-splitters
 PyMuPDF
+
+# ==================================================
+# Phase 4 - Hugging Face Embeddings
+# ==================================================
+
+langchain-huggingface
+sentence-transformers
+
+# ==================================================
+# Phase 4 - PostgreSQL Vector Storage
+# ==================================================
+
+pgvector
+langchain-postgres

@@ -715,6 +715,7 @@ class DocumentIngestionPersistenceService:
         db: Session,
         result: DocumentIngestionResult,
         job_id: str,
+        finalize_processing: bool = True,
     ) -> int:
         """
         Persist chunks for one document version.
@@ -909,11 +910,12 @@ class DocumentIngestionPersistenceService:
         # Mark Processing Completed
         # ====================================================
 
-        self.update_status(
-            db=db,
-            job_id=job_id,
-            new_status="processed",
-        )
+        if finalize_processing:
+            self.update_status(
+                db=db,
+                job_id=job_id,
+                new_status="processed",
+            )
 
         logger.info(
             "Document chunks persisted: "

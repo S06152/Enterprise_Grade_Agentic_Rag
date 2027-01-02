@@ -67,7 +67,9 @@ from src.backend.ingestion.models.document_chunk import (
 from src.backend.ingestion.models.ingestion_job import (
     IngestionJob,
 )
-
+from src.backend.vector_store.models.document_embedding import (
+    DocumentEmbedding,
+)
 
 # ============================================================
 # Export Registered Models
@@ -85,4 +87,5 @@ __all__ = [
     "DocumentVersion",
     "DocumentChunk",
     "IngestionJob",
+    "DocumentEmbedding"
 ]
